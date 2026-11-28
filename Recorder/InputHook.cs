@@ -5,15 +5,19 @@ namespace NekoNoTe.Recorder;
 
 /// <summary>
 /// ゲームなど別のウィンドウが前にある時でも、キーとマウス(真ん中・サイドボタン・ホイール)を受け取る。
-/// 受け取るだけで横取りはしない(ゲームにもそのまま届く)。UI スレッドで作ること。
+/// 受け取るだけで横取りはしない(ゲームにもそのまま届く)。UI スレッドで作ること(イベントも UI スレッドで呼ぶ)。
+/// 中身は Raw Input(<see cref="RawInputListener"/>)。前の低レベルフックは、マウスを動かすたびに
+/// Windows が NekoNoTe の返事を待つので、PC 全体が重くなっていた。
 /// </summary>
 public sealed class InputHook : IDisposable
 {
     public const int VkMButton = 0x04, VkXButton1 = 0x05, VkXButton2 = 0x06;
 
-    private readonly HookProc _keyProc, _mouseProc;   // GC に回収されないよう持っておく
-    private IntPtr _keyHook, _mouseHook;
-    private readonly HashSet<int> _down = new();
+    private readonly Action<RawInputListener.KeyEvent> _onKey;
+    private readonly Action<RawInputListener.MouseEvent>? _onMouse;
+    private readonly System.Windows.Threading.Dispatcher _ui;
+    private readonly HashSet<int> _down = new();   // 入力のスレッドだけで触る
+    private bool _disposed;
 
     /// <summary>キー(またはマウスのボタン)が押された。今押されているキー全部も渡す</summary>
     public event Action<int, IReadOnlyCollection<int>>? KeyDown;
@@ -23,13 +27,18 @@ public sealed class InputHook : IDisposable
 
     public InputHook(bool mouse = true)
     {
-        _keyProc = KeyboardProc;
-        _mouseProc = MouseProc;
-        using var cur = Process.GetCurrentProcess();
-        using var mod = cur.MainModule!;
-        var h = GetModuleHandle(mod.ModuleName);
-        _keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, _keyProc, h, 0);
-        if (mouse) _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, h, 0);
+        _ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        _onKey = OnKey;
+        _onMouse = mouse ? OnMouse : null;
+        RawInputListener.Subscribe(_onKey, _onMouse);
+    }
+
+    /// <summary>入力のスレッドから、作った UI スレッドへ渡す</summary>
+    private void Raise(Action<int, IReadOnlyCollection<int>>? handler, int value)
+    {
+        if (handler == null) return;
+        var down = _down.ToArray();
+        _ui.BeginInvoke(() => { if (!_disposed) handler(value, down); });
     }
 
     /// <summary>左右の区別をなくす(左 Shift も右 Shift も «Shift»)</summary>
@@ -48,50 +57,35 @@ public sealed class InputHook : IDisposable
         combo.Count > 0 && combo.Contains(vk) && combo.All(down.Contains)
         && down.Where(IsModifier).All(combo.Contains);
 
-    private IntPtr KeyboardProc(int code, IntPtr wParam, IntPtr lParam)
+    private void OnKey(RawInputListener.KeyEvent e)
     {
-        if (code >= 0)
+        var vk = Normalize(e.Vk);
+        if (e.Down)
         {
-            int msg = (int)wParam;
-            int vk = Normalize(Marshal.ReadInt32(lParam));
-            if (msg is WM_KEYDOWN or WM_SYSKEYDOWN)
-            {
-                if (_down.Add(vk)) KeyDown?.Invoke(vk, _down.ToArray());   // 押しっぱなしのくり返しは無視
-            }
-            else if (msg is WM_KEYUP or WM_SYSKEYUP)
-            {
-                if (_down.Remove(vk)) KeyUp?.Invoke(vk, _down.ToArray());
-            }
+            if (_down.Add(vk)) Raise(KeyDown, vk);   // 押しっぱなしのくり返しは無視
         }
-        return CallNextHookEx(_keyHook, code, wParam, lParam);
+        else if (_down.Remove(vk))
+        {
+            Raise(KeyUp, vk);
+        }
     }
 
-    private IntPtr MouseProc(int code, IntPtr wParam, IntPtr lParam)
+    private void OnMouse(RawInputListener.MouseEvent e)
     {
-        if (code >= 0)
-        {
-            int msg = (int)wParam;
-            var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
-            int x = (int)(info.mouseData >> 16);
-            switch (msg)
-            {
-                case WM_MOUSEWHEEL:
-                    short delta = (short)(info.mouseData >> 16);
-                    Wheel?.Invoke(delta > 0 ? 1 : -1, _down.ToArray());
-                    break;
-                case WM_MBUTTONDOWN: Press(VkMButton); break;
-                case WM_MBUTTONUP: _down.Remove(VkMButton); break;
-                case WM_XBUTTONDOWN: Press(x == 1 ? VkXButton1 : VkXButton2); break;
-                case WM_XBUTTONUP: _down.Remove(x == 1 ? VkXButton1 : VkXButton2); break;
-            }
-        }
-        return CallNextHookEx(_mouseHook, code, wParam, lParam);
+        var f = e.ButtonFlags;
+        if ((f & RawInputListener.RI_MOUSE_WHEEL) != 0 && e.WheelDelta != 0) Raise(Wheel, e.WheelDelta > 0 ? 1 : -1);
+        if ((f & RawInputListener.RI_MOUSE_MIDDLE_DOWN) != 0) Press(VkMButton);
+        if ((f & RawInputListener.RI_MOUSE_MIDDLE_UP) != 0) _down.Remove(VkMButton);
+        if ((f & RawInputListener.RI_MOUSE_BUTTON_4_DOWN) != 0) Press(VkXButton1);
+        if ((f & RawInputListener.RI_MOUSE_BUTTON_4_UP) != 0) _down.Remove(VkXButton1);
+        if ((f & RawInputListener.RI_MOUSE_BUTTON_5_DOWN) != 0) Press(VkXButton2);
+        if ((f & RawInputListener.RI_MOUSE_BUTTON_5_UP) != 0) _down.Remove(VkXButton2);
     }
 
     private void Press(int vk)
     {
         _down.Add(vk);
-        KeyDown?.Invoke(vk, _down.ToArray());
+        Raise(KeyDown, vk);
     }
 
     /// <summary>キーの組み合わせを «Ctrl + V» のような文字にする</summary>
@@ -115,22 +109,8 @@ public sealed class InputHook : IDisposable
 
     public void Dispose()
     {
-        if (_keyHook != IntPtr.Zero) UnhookWindowsHookEx(_keyHook);
-        if (_mouseHook != IntPtr.Zero) UnhookWindowsHookEx(_mouseHook);
-        _keyHook = _mouseHook = IntPtr.Zero;
+        if (_disposed) return;
+        _disposed = true;
+        RawInputListener.Unsubscribe(_onKey, _onMouse);
     }
-
-    private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MSLLHOOKSTRUCT { public int x, y; public uint mouseData, flags, time; public IntPtr extra; }
-
-    private const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
-    private const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
-    private const int WM_MOUSEWHEEL = 0x20A, WM_MBUTTONDOWN = 0x207, WM_MBUTTONUP = 0x208, WM_XBUTTONDOWN = 0x20B, WM_XBUTTONUP = 0x20C;
-
-    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr mod, uint thread);
-    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
-    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr w, IntPtr l);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
 }

@@ -96,6 +96,21 @@ public static class NotificationSoundPlayer
         player.Close();
     }
 
+    /// <summary>音の長さ(読み上げを、音が鳴り終わるくらいまで待つのに使う)。音なしや分からない時は 0</summary>
+    public static TimeSpan Length(string soundKey)
+    {
+        try
+        {
+            if (ResolvePath(soundKey) is not { } path || !File.Exists(path)) return TimeSpan.Zero;
+            using var reader = new NAudio.Wave.WaveFileReader(path);
+            return reader.TotalTime;
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or InvalidDataException)
+        {
+            return TimeSpan.Zero;
+        }
+    }
+
     private static string? ResolvePath(string soundKey)
     {
         var fileName = soundKey switch
@@ -105,6 +120,7 @@ public static class NotificationSoundPlayer
             "Beep" => "beep.wav",
             "Bell" => "bell.wav",
             "Soft" => "soft.wav",
+            "Quake" => "quake.wav",
             _ => null,
         };
 

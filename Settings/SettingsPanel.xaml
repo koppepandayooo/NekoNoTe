@@ -28,48 +28,105 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0">
-                    <!-- 通知 -->
+                    <!-- 通知(起動した時に «通知・オーバーレイ» のタブへ移す。中の名前と処理はこの SettingsPanel のまま) -->
+                    <Border x:Name="NotificationCard" Style="{StaticResource GlassCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,16">
+                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource NoteTextStyle}" VerticalAlignment="Center"
+                                           Text="どの震度から通知するかは、下の «地震» で決めます"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Alert24" FontSize="16"/></Border>
+                                    <TextBlock Text="通知(地震)" Style="{StaticResource CardTitleStyle}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <ui:ToggleSwitch x:Name="SilentToggle" DockPanel.Dock="Right" Click="Silent_Click"/>
+                                        <StackPanel>
+                                            <TextBlock Text="通知を出さない(ゲーム中など)" FontSize="13.5"/>
+                                            <TextBlock Text="地震の通知も音も出さず、地震タブにも切り替えません(地震の一覧には記録します)。タスクトレイのメニューからも切り替えられます" Style="{StaticResource NoteTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <CheckBox x:Name="SilentEewCheck" Content="この間も、緊急地震速報(警報)だけは出す" Margin="0,0,0,16" Click="Silent_Click"/>
+                                    <TextBlock Text="表示するモニター(オーバーレイも同じ)" Style="{StaticResource FieldLabelStyle}"/>
+                                    <ComboBox x:Name="MonitorCombo" DisplayMemberPath="Label" Margin="0,0,0,14" SelectionChanged="Setting_SelectionChanged"/>
+                                    <TextBlock Text="通知を出す角" Style="{StaticResource FieldLabelStyle}"/>
+                                    <ComboBox x:Name="CornerCombo" DisplayMemberPath="Name" SelectionChanged="Setting_SelectionChanged"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="表示時間" Style="{StaticResource FieldLabelStyle}"/>
+                                        <TextBlock Text="{Binding Source={x:Reference DurationSlider}, Path=Value, StringFormat={}{0:0} 秒}" Style="{StaticResource SliderValueStyle}"/>
+                                    </Grid>
+                                    <Slider x:Name="DurationSlider" Minimum="3" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="Setting_ValueChanged" Margin="0,0,0,14"/>
+                                    <TextBlock Text="通知音" Style="{StaticResource FieldLabelStyle}"/>
+                                    <ComboBox x:Name="SoundCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="SoundCombo_SelectionChanged"/>
+                                    <TextBlock Text="緊急地震速報・津波の音" Style="{StaticResource FieldLabelStyle}"/>
+                                    <ComboBox x:Name="EewSoundCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="SoundCombo_SelectionChanged"/>
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="音量" Style="{StaticResource FieldLabelStyle}"/>
+                                        <TextBlock Text="{Binding Source={x:Reference VolumeSlider}, Path=Value, StringFormat={}{0:0}%}" Style="{StaticResource SliderValueStyle}"/>
+                                    </Grid>
+                                    <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" TickFrequency="10" IsSnapToTickEnabled="True" ValueChanged="Setting_ValueChanged"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="通知の読み上げ" Style="{StaticResource FieldLabelStyle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="VoiceModeCombo" SelectionChanged="VoiceMode_Changed">
+                                            <ComboBoxItem Content="オフ(しゃべらない)" Tag="Off"/>
+                                            <ComboBoxItem Content="ずんだもん" Tag="Zundamon"/>
+                                            <ComboBoxItem Content="PC の声(Windows の読み上げ)" Tag="Windows"/>
+                                        </ComboBox>
+                                        <Button x:Name="VoiceTestButton" Grid.Column="2" Height="34" Padding="12,0" Click="VoiceTest_Click" ToolTip="選んだ声で試しにしゃべります">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="Speaker224" FontSize="14"/>
+                                                <TextBlock Text="試す" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <ComboBox x:Name="WindowsVoiceCombo" Margin="0,8,0,0" SelectionChanged="WindowsVoice_Changed" ToolTip="PC の声の種類"/>
+                                    <TextBlock x:Name="VoiceNoteText" Style="{StaticResource NoteTextStyle}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="試す" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,6"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Height="34" HorizontalAlignment="Stretch" Click="TestNotification_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="Alert24" FontSize="14"/>
+                                                <TextBlock Text="通知" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="2" Height="34" HorizontalAlignment="Stretch" Click="TestEew_Click"
+                                                ToolTip="緊急地震速報の見え方を確かめます(実際の地震ではありません)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="Warning24" FontSize="14"/>
+                                                <TextBlock Text="緊急地震速報" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 使う機能 -->
                     <Border Style="{StaticResource GlassCardStyle}">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                                <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Alert24" FontSize="16"/></Border>
-                                <TextBlock Text="通知" Style="{StaticResource CardTitleStyle}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Apps24" FontSize="16"/></Border>
+                                <TextBlock Text="使う機能" Style="{StaticResource CardTitleStyle}"/>
                             </StackPanel>
-                            <TextBlock Text="表示するモニター" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="MonitorCombo" DisplayMemberPath="Label" Margin="0,0,0,14" SelectionChanged="Setting_SelectionChanged"/>
-                            <TextBlock Text="表示する位置" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="CornerCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="Setting_SelectionChanged"/>
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="表示時間" Style="{StaticResource FieldLabelStyle}"/>
-                                <TextBlock Text="{Binding ElementName=DurationSlider, Path=Value, StringFormat={}{0:0} 秒}" Style="{StaticResource SliderValueStyle}"/>
-                            </Grid>
-                            <Slider x:Name="DurationSlider" Minimum="3" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
-                                    ValueChanged="Setting_ValueChanged" Margin="0,0,0,14"/>
-                            <TextBlock Text="通知音" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="SoundCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="SoundCombo_SelectionChanged"/>
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="音量" Style="{StaticResource FieldLabelStyle}"/>
-                                <TextBlock Text="{Binding ElementName=VolumeSlider, Path=Value, StringFormat={}{0:0}%}" Style="{StaticResource SliderValueStyle}"/>
-                            </Grid>
-                            <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" TickFrequency="10" IsSnapToTickEnabled="True" ValueChanged="Setting_ValueChanged"/>
-                            <Grid Margin="0,16,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Button Height="36" HorizontalAlignment="Stretch" Click="TestNotification_Click">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="Alert24" FontSize="14"/>
-                                        <TextBlock Text="テスト通知" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Grid.Column="2" Height="36" HorizontalAlignment="Stretch" Click="TestEew_Click"
-                                        ToolTip="緊急地震速報の見え方を確かめます(実際の地震ではありません)">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="Warning24" FontSize="14"/>
-                                        <TextBlock Text="EEW テスト" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
+                            <TextBlock Text="オフにした機能は、サイドバーに出さず、裏でも動かしません" Style="{StaticResource NoteTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="FeatureList"/>
                         </StackPanel>
                     </Border>
 
@@ -139,35 +196,46 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 地震 -->
-                    <Border Style="{StaticResource GlassCardStyle}">
+                    <!-- 地震(起動した時に «通知・オーバーレイ» のタブへ移す。中の名前と処理はこの SettingsPanel のまま) -->
+                    <Border x:Name="QuakeSettingsCard" Style="{StaticResource GlassCardStyle}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                                 <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Shield24" FontSize="16"/></Border>
                                 <TextBlock Text="地震" Style="{StaticResource CardTitleStyle}"/>
                             </StackPanel>
-                            <TextBlock Text="受信のしかた" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="SourceCombo" SelectionChanged="Source_Changed">
-                                <ComboBoxItem Content="自動(同じネットワークの PC と共有する)" Tag="Auto"/>
-                                <ComboBoxItem Content="このPCで直接受信する" Tag="Direct"/>
-                                <ComboBoxItem Content="受信しない" Tag="Off"/>
-                            </ComboBox>
-                            <TextBlock Style="{StaticResource NoteTextStyle}" Margin="0,4,0,14" TextWrapping="Wrap"
-                                       Text="自動にすると、同じネットワークの中の 1 台だけが受信して、他の PC に配ります。"/>
-                            <TextBlock x:Name="FirewallText" Foreground="{StaticResource ActivityWarningBrush}" FontSize="12" Margin="0,-8,0,14" TextWrapping="Wrap" Visibility="Collapsed"
-                                       Text="Windows のファイアウォールでブロックされているので、他の PC には共有できません(このPCでの受信はできます)。"/>
-                            <DockPanel Margin="0,0,0,14">
-                                <ui:ToggleSwitch x:Name="WolfxToggle" DockPanel.Dock="Right" Click="Wolfx_Click"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="緊急地震速報の予報も受け取る" FontSize="13.5"/>
-                                    <TextBlock Style="{StaticResource NoteTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap"
-                                               Text="P2P地震情報(警報だけ)に加えて、Wolfx Project からも受け取ります。予報は下の最小震度以上の時だけ通知します。"/>
+                                    <TextBlock Text="受信のしかた" Style="{StaticResource FieldLabelStyle}"/>
+                                    <ComboBox x:Name="SourceCombo" SelectionChanged="Source_Changed">
+                                        <ComboBoxItem Content="自動(同じネットワークの PC と共有する)" Tag="Auto"/>
+                                        <ComboBoxItem Content="このPCで直接受信する" Tag="Direct"/>
+                                        <ComboBoxItem Content="受信しない" Tag="Off"/>
+                                    </ComboBox>
+                                    <TextBlock Style="{StaticResource NoteTextStyle}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Text="自動にすると、同じネットワークの中の 1 台だけが受信して、他の PC に配ります。"/>
+                                    <TextBlock x:Name="FirewallText" Foreground="{StaticResource ActivityWarningBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                                               Text="Windows のファイアウォールでブロックされているので、他の PC には共有できません(このPCでの受信はできます)。"/>
                                 </StackPanel>
-                            </DockPanel>
-                            <TextBlock Text="地震を通知する最小震度" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="IntensityCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="Setting_SelectionChanged"/>
-                            <TextBlock Text="住んでいる都道府県(緊急地震速報の到達予想に使います)" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="AreaCombo" SelectionChanged="Setting_SelectionChanged"/>
+                                <StackPanel Grid.Column="2">
+                                    <DockPanel Margin="0,0,0,14">
+                                        <ui:ToggleSwitch x:Name="WolfxToggle" DockPanel.Dock="Right" Click="Wolfx_Click"/>
+                                        <StackPanel>
+                                            <TextBlock Text="緊急地震速報の予報も受け取る" FontSize="13.5"/>
+                                            <TextBlock Style="{StaticResource NoteTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                       Text="P2P地震情報(警報だけ)に加えて、Wolfx Project からも受け取ります。予報は下の最小震度以上の時だけ通知します。"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Text="地震を通知する最小震度" Style="{StaticResource FieldLabelStyle}"/>
+                                    <ComboBox x:Name="IntensityCombo" DisplayMemberPath="Name" SelectionChanged="Setting_SelectionChanged"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="住んでいる都道府県(緊急地震速報の到達予想に使います)" Style="{StaticResource FieldLabelStyle}" TextWrapping="Wrap"/>
+                                    <ComboBox x:Name="AreaCombo" SelectionChanged="Setting_SelectionChanged"/>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -197,7 +265,7 @@
                             </StackPanel>
                             <TextBlock x:Name="VersionText" FontSize="13.5" FontWeight="SemiBold"/>
                             <TextBlock Style="{StaticResource NoteTextStyle}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Text="GPL-3.0 で公開しています。Roblox の機能は Roblox Account Manager(作者 ic3w0lf22)を元にしています。地震のデータは P2P地震情報と Wolfx Project(緊急地震速報、非公式)のものです。地図は「国土数値情報(行政区域データ)」(国土交通省、CC BY 4.0)を加工して作成しています。"/>
+                                       Text="GPL-3.0 で公開しています。Roblox の機能は Roblox Account Manager(作者 ic3w0lf22)を元にしています。地震のデータは P2P地震情報と Wolfx Project(緊急地震速報、非公式)のものです。地図は「国土数値情報(行政区域データ)」(国土交通省、CC BY 4.0)を加工して作成しています。&#x0a;読み上げの声: VOICEVOX:ずんだもん。ずんだもんの声のファイルは VOICEVOX で作ったもので、GPL-3.0 の対象外です(VOICEVOX の利用規約と、ずんだもんの音声の利用規約に従って同梱しています)。PC の声は Windows の読み上げ機能を使います。"/>
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                 <Button Height="34" Padding="12,0" Click="GitHub_Click">
                                     <StackPanel Orientation="Horizontal">

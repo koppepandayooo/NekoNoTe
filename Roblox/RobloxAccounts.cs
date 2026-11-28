@@ -84,6 +84,35 @@ public static class RobloxAccounts
         Save();
     }
 
+    /// <summary>一覧の中で 1 つ上(-1)か下(+1)へ動かす。並び順はこの順のまま変わらない(起動しても動かない)</summary>
+    public static void Move(RobloxAccount account, int delta)
+    {
+        _items ??= Load();
+        var i = _items.IndexOf(account);
+        var j = i + delta;
+        if (i < 0 || j < 0 || j >= _items.Count) return;
+        (_items[i], _items[j]) = (_items[j], _items[i]);
+        Save();
+    }
+
+    /// <summary>一覧の中で、指定の位置(0 から)へ動かす(ドラッグで並べ替えた時)</summary>
+    public static void MoveTo(RobloxAccount account, int index)
+    {
+        _items ??= Load();
+        if (!_items.Remove(account)) return;
+        _items.Insert(Math.Clamp(index, 0, _items.Count), account);
+        Save();
+    }
+
+    /// <summary>一覧のいちばん上(か、いちばん下)へ動かす</summary>
+    public static void MoveToEnd(RobloxAccount account, bool top)
+    {
+        _items ??= Load();
+        if (!_items.Remove(account)) return;
+        if (top) _items.Insert(0, account); else _items.Add(account);
+        Save();
+    }
+
     public static void Remove(RobloxAccount account)
     {
         _items ??= Load();
@@ -91,6 +120,28 @@ public static class RobloxAccounts
     }
 
     public static string NewTrackerId() => $"{Random.Shared.Next(100000, 175000)}{Random.Shared.Next(100000, 900000)}";
+
+    /// <summary>Roblox Account Manager の AccountData.json を探す(よく置かれる場所だけ)</summary>
+    public static List<string> FindAccountManagerFiles()
+    {
+        var found = new List<string>();
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + @"\Downloads",
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        foreach (var root in roots)
+        {
+            try
+            {
+                if (!Directory.Exists(root)) continue;
+                found.AddRange(Directory.EnumerateFiles(root, "AccountData.json", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true }));
+            }
+            catch { }
+        }
+        return found.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     // Roblox Account Manager が保存に使っている固定の値(パスワードを設定していない時)
     private static readonly byte[] RamEntropy =

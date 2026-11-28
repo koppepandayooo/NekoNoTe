@@ -31,6 +31,9 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // 画面の見た目だけを確かめるテスト用。別のプログラムが App と画面を自分で作るので、
+        // ここでは何も始めない(通信・トレイ・二重起動の確認をしない)
+        if (Environment.GetCommandLineArgs().Contains("--ui-test")) return;
         _single = new Mutex(true, "NekoNoTe.SingleInstance", out var first);
         if (!first)
         {
@@ -39,16 +42,30 @@ public partial class App : System.Windows.Application
             return;
         }
         NekoNoTe.Behaviors.Motion.Init();
-        RobloxPanel.ApplyStartupSettings();
-        NekoNoTe.LanShare.LanSharePanel.ApplyStartupSettings();
+
+        // 初めての起動(か、この機能ができる前から使っていた)なら、使う機能を選んでもらう。
+        // Windows の起動時に裏で立ち上がった時は聞かない(次に画面を出した時に聞く)
+        var background = e.Args.Contains(BackgroundArgument);
+        if (Features.NotChosenYet && !background)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            new FeaturePickerWindow().ShowDialog();
+        }
+
+        if (Features.IsOn(Features.Roblox)) RobloxPanel.ApplyStartupSettings();
+        if (Features.IsOn(Features.LanShare)) NekoNoTe.LanShare.LanSharePanel.ApplyStartupSettings();
 
         _history = new AlertHistoryStore();
         _stateStore = new AlertStateStore();
+        var voice = VoiceAnnouncer.Instance;
+        voice.Volume = () => AppSettings.Current.NotificationVolume;
+        voice.WindowsVoice = AppSettings.Current.WindowsVoiceName;
+        voice.SetMode(Enum.TryParse<VoiceMode>(AppSettings.Current.VoiceMode, out var mode) ? mode : VoiceMode.Off);
         _notifications = new NotificationManager(
             () => Forms.Screen.AllScreens.FirstOrDefault(x => x.DeviceName == AppSettings.Current.MonitorDeviceName) ?? Forms.Screen.PrimaryScreen!,
             () => AppSettings.Current.NotificationDurationSeconds,
             () => Enum.TryParse<NotificationCorner>(AppSettings.Current.NotificationCorner, out var corner) ? corner : NotificationCorner.TopRight,
-            () => AppSettings.Current.NotificationSound, () => AppSettings.Current.NotificationVolume);
+            () => AppSettings.Current.NotificationSound, () => AppSettings.Current.NotificationVolume, () => AppSettings.Current.EewSound);
 
         _mainWindow = new MainWindow(_history);
         CreateTray();
@@ -56,18 +73,78 @@ public partial class App : System.Windows.Application
         // 作業中に Windows の確認が出ないよう、受信を始める前に初回の確認を済ませる
         _quake = new P2pQuakeService(AppSettings.Current);
         _quake.AlertReceived += alert => Dispatcher.Invoke(() => HandleNewAlert(alert, notify: true));
-        _quake.StatusChanged += (connected, text) => Dispatcher.Invoke(() => _mainWindow.SetQuakeStatus(connected, text));
-        _quake.Start();
+        _quake.StatusChanged += (connected, text) => Dispatcher.Invoke(() =>
+        {
+            _mainWindow.SetQuakeStatus(connected, text);
+            OverlayManager.Instance.SetQuakeConnected(connected);
+        });
+        _quake.TsunamiCleared += () => Dispatcher.Invoke(() => OverlayManager.Instance.ClearTsunami());
         _wolfx = new WolfxEewService(AppSettings.Current);
         _wolfx.AlertReceived += alert => Dispatcher.Invoke(() => HandleNewAlert(alert, notify: true));
-        ApplyWolfxSetting();
-        _ = CatchUpSinceLastRunAsync();
+        // 続報をすべて、オーバーレイのライブ表示に渡す
+        _wolfx.LiveUpdated += live => Dispatcher.Invoke(() => OverlayManager.Instance.OnEewLive(live));
+        if (Features.IsOn(Features.Earthquake))
+        {
+            _quake.Start();
+            ApplyWolfxSetting();
+            _ = CatchUpSinceLastRunAsync();
+        }
+        _mainWindow.ApplyFeatures();
 
-        if (!e.Args.Contains(BackgroundArgument))
+        if (!background)
         {
             _mainWindow.Show();
-            _ = PrimeNetworkAsync();
+            if (Features.IsOn(Features.Earthquake)) _ = PrimeNetworkAsync();
         }
+    }
+
+    /// <summary>
+    /// 使う機能を変えた時(設定の «使う機能»)。タブを出す・隠すのと、裏の仕事を始める・止める
+    /// </summary>
+    public void ApplyFeatures()
+    {
+        _mainWindow.ApplyFeatures();
+        if (Features.IsOn(Features.Earthquake))
+        {
+            _quake.Stop();
+            _quake.Start();
+            ApplyWolfxSetting();
+        }
+        else
+        {
+            _quake.Stop();
+            _wolfx.Stop();
+        }
+        var lan = NekoNoTe.LanShare.LanShareService.Instance;
+        if (!Features.IsOn(Features.LanShare) && lan.Enabled)
+        {
+            // 止めるが、LAN 共有の «オン» の設定は残す(機能を戻した時に、またオンで始まる)
+            lan.SetEnabled(false);
+            lan.Settings.Enabled = true;
+            lan.Settings.Save();
+        }
+        else if (Features.IsOn(Features.LanShare)) NekoNoTe.LanShare.LanSharePanel.ApplyStartupSettings();
+        if (!Features.IsOn(Features.Recorder)) NekoNoTe.Recorder.RecorderService.Instance?.Dispose();   // キーの受け取りも止める
+    }
+
+    /// <summary>通知を出さないモード(タスクトレイのメニューと設定から)</summary>
+    public void SetSilent(bool silent)
+    {
+        AppSettings.Current.Silent = silent;
+        AppSettings.Current.Save();
+        UpdateTrayText();
+        SilentChanged?.Invoke();
+    }
+
+    public event Action? SilentChanged;
+
+    /// <summary>通知を出さないモードで、この通知を止めるか</summary>
+    private static bool Muted(AlertInfo alert)
+    {
+        var s = AppSettings.Current;
+        if (!s.Silent) return false;
+        var isEewWarning = alert.Kind == AlertKind.EewWarning && !alert.IsEewForecast && alert.CancelsAlertId is null;
+        return !(s.SilentAllowEewWarning && isEewWarning);
     }
 
     /// <summary>
@@ -100,6 +177,10 @@ public partial class App : System.Windows.Application
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("開く", null, (_, _) => ShowMainWindow());
+        // ゲーム中などに、すぐ通知を止められるように
+        _silentItem = new Forms.ToolStripMenuItem("通知を出さない") { CheckOnClick = true, Checked = AppSettings.Current.Silent };
+        _silentItem.Click += (_, _) => SetSilent(_silentItem.Checked);
+        menu.Items.Add(_silentItem);
         menu.Items.Add("終了", null, (_, _) => ExitApplication());
         _tray = new Forms.NotifyIcon
         {
@@ -109,10 +190,27 @@ public partial class App : System.Windows.Application
             ContextMenuStrip = menu,
         };
         _tray.MouseDoubleClick += (_, _) => ShowMainWindow();
+        UpdateTrayText();
+    }
+
+    private Forms.ToolStripMenuItem? _silentItem;
+
+    private void UpdateTrayText()
+    {
+        if (_tray == null) return;
+        var silent = AppSettings.Current.Silent;
+        _tray.Text = silent ? "NekoNoTe(通知を出さない)" : "NekoNoTe";
+        if (_silentItem != null) _silentItem.Checked = silent;
     }
 
     private void ShowMainWindow()
     {
+        // Windows の起動時に裏で立ち上がって、まだ使う機能を選んでいなければ、ここで聞く
+        if (Features.NotChosenYet)
+        {
+            new FeaturePickerWindow().ShowDialog();
+            ApplyFeatures();
+        }
         _mainWindow.Show();
         if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
         _mainWindow.Activate();
@@ -124,6 +222,7 @@ public partial class App : System.Windows.Application
         _quake?.Stop();
         _wolfx?.Stop();
         NekoNoTe.Recorder.RecorderService.Instance?.Dispose();   // 録音中のファイルを閉じて、キーフックを外す
+        OverlayManager.Instance.CloseAll();
         if (_tray != null)
         {
             _tray.Visible = false;
@@ -183,6 +282,7 @@ public partial class App : System.Windows.Application
                     _mainWindow.ReplaceAlertSelection(m.Old, m.New);
                     _notifications.UpdateArrival(alert.Id, arrival);   // 表示中のポップアップにもカウントダウンを足す
                 }
+                OverlayManager.Instance.OnEewAlert(alert);   // オーバーレイのライブ表示にも到達予想を足す
             }
             return;
         }
@@ -194,7 +294,8 @@ public partial class App : System.Windows.Application
             var cancelled = _history.MarkCancelled(cancelledId);
             if (cancelled is null && cancelledId.StartsWith("eew:", StringComparison.Ordinal))
                 cancelled = _history.MarkCancelled("eew-forecast:" + cancelledId["eew:".Length..]);
-            if (cancelled is not null && notify) _notifications.Show(alert);
+            if (cancelled is not null && notify && !Muted(alert)) _notifications.Show(alert);
+            if (cancelledId.StartsWith("eew:", StringComparison.Ordinal)) OverlayManager.Instance.CancelEew(cancelledId["eew:".Length..]);
             return;
         }
 
@@ -209,6 +310,22 @@ public partial class App : System.Windows.Application
 
         // 同じ地震の 2 回目以降の更新や、起動していなかった間の分は、一覧にだけ入れる
         var alreadyNotified = alert.Kind == AlertKind.Earthquake && _notifiedEarthquakeTimes.Contains(alert.ReportedAt);
+        // 同じ地震の続報(震度速報 → 震源・震度情報)は鳴らし直さないが、通知がまだ出ていれば中身を新しくする
+        if (notify && alreadyNotified && alert.ShouldNotify) _notifications.UpdateIfShown(alert);
+        // 地震のオーバーレイ(緊急地震速報のライブ表示・震度分布の地図・津波の帯)。オンにした部品だけ出る
+        if (notify && alert.ShouldNotify && !alreadyNotified)
+        {
+            if (alert.Kind == AlertKind.EewWarning) OverlayManager.Instance.OnEewAlert(alert);
+            else if (alert.Kind == AlertKind.Earthquake) OverlayManager.Instance.ShowQuakeMap(alert);
+            else if (alert.Kind == AlertKind.Tsunami) OverlayManager.Instance.SetTsunami(alert);
+        }
+
+        // 通知を出さないモードの時は、地震の一覧に入れるだけ(音も鳴らさず、タブも切り替えない)
+        if (notify && alert.ShouldNotify && !alreadyNotified && Muted(alert))
+        {
+            if (alert.Kind == AlertKind.Earthquake) _notifiedEarthquakeTimes.Add(alert.ReportedAt);
+            return;
+        }
         if (notify && alert.ShouldNotify && !alreadyNotified)
         {
             if (alert.Kind is AlertKind.Earthquake or AlertKind.EewWarning) _mainWindow.ShowRealtimeAlert(alert);

@@ -40,6 +40,8 @@ Name: "desktopicon"; Description: "デスクトップにショートカットを
 Source: "..\dist\NekoNoTe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\Resources\Sounds\*.wav"; DestDir: "{app}\Resources\Sounds"; Flags: ignoreversion
+Source: "..\dist\Resources\Voice\zundamon\*.mp3"; DestDir: "{app}\Resources\Voice\zundamon"; Flags: ignoreversion
+Source: "..\dist\Resources\Voice\README.txt"; DestDir: "{app}\Resources\Voice"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\NekoNoTe"; Filename: "{app}\NekoNoTe.exe"

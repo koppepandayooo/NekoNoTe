@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using NekoNoTe.Services;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -38,7 +39,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     private static readonly OptionItem[] Sounds =
     {
         new("なし", "None"), new("チャイム(3音)", "Chime"), new("ポップ(短い2音)", "Beep"), new("ベル(きれいめ)", "Bell"),
-        new("ソフト(やわらかい)", "Soft"), new("アラート(目立つ)", "Alert"),
+        new("ソフト(やわらかい)", "Soft"), new("アラート(目立つ)", "Alert"), new("緊急(強い・すぐ気づく)", "Quake"),
     };
 
     private static readonly string[] Prefectures =
@@ -73,6 +74,8 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         DurationSlider.Value = S.NotificationDurationSeconds;
         SoundCombo.ItemsSource = Sounds;
         SoundCombo.SelectedItem = Sounds.FirstOrDefault(o => o.Key == S.NotificationSound) ?? Sounds[1];
+        EewSoundCombo.ItemsSource = Sounds;
+        EewSoundCombo.SelectedItem = Sounds.FirstOrDefault(o => o.Key == S.EewSound) ?? Sounds.First(o => o.Key == "Quake");
         VolumeSlider.Value = S.NotificationVolume * 100;
 
         StartupToggle.IsChecked = StartupRegistration.IsEnabled;
@@ -91,10 +94,28 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         foreach (var p in Prefectures) AreaCombo.Items.Add(p);
         AreaCombo.SelectedIndex = Math.Max(0, Array.IndexOf(Prefectures, S.AreaName) + 1);
 
+        SilentToggle.IsChecked = S.Silent;
+        SilentEewCheck.IsChecked = S.SilentAllowEewWarning;
+        SilentEewCheck.IsEnabled = S.Silent;
+        CurrentApp.SilentChanged += () => Dispatcher.BeginInvoke(() =>
+        {
+            SilentToggle.IsChecked = S.Silent;
+            SilentEewCheck.IsEnabled = S.Silent;
+        });
+        BuildFeatureList();
+
+        // 通知の読み上げ
+        VoiceModeCombo.SelectedItem = VoiceModeCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == S.VoiceMode) ?? VoiceModeCombo.Items[0];
+        var windowsVoices = WindowsTts.Voices();
+        WindowsVoiceCombo.ItemsSource = windowsVoices;
+        WindowsVoiceCombo.SelectedItem = windowsVoices.FirstOrDefault(v => v == S.WindowsVoiceName) ?? windowsVoices.FirstOrDefault(v => v.Contains("Haruka")) ?? windowsVoices.FirstOrDefault();
+        UpdateVoiceUi();
+
         DataPathText.Text = AppSettings.DataDir;
         VersionText.Text = "NekoNoTe v" + UpdateService.CurrentVersion.ToString(3);
 
-        IsVisibleChanged += async (_, _) =>
+        // ファイアウォールの確認は、地震のカードが見えた時に(カードは «通知・オーバーレイ» のタブにある)
+        QuakeSettingsCard.IsVisibleChanged += async (_, _) =>
         {
             if (!IsVisible) return;
             var blocked = await Task.Run(FirewallCheck.IsBlocked);
@@ -116,6 +137,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         S.NotificationCorner = (CornerCombo.SelectedItem as OptionItem)?.Key ?? S.NotificationCorner;
         S.NotificationDurationSeconds = (int)DurationSlider.Value;
         S.NotificationSound = (SoundCombo.SelectedItem as OptionItem)?.Key ?? S.NotificationSound;
+        S.EewSound = (EewSoundCombo.SelectedItem as OptionItem)?.Key ?? S.EewSound;
         S.NotificationVolume = VolumeSlider.Value / 100;
         S.CloseToTray = CloseToTrayToggle.IsChecked == true;
         S.CheckUpdatesOnStartup = UpdateCheckToggle.IsChecked == true;
@@ -123,6 +145,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         S.AreaName = AreaCombo.SelectedIndex > 0 ? Prefectures[AreaCombo.SelectedIndex - 1] : "";
         S.Save();
         ShowSavedFeedback();
+        NekoNoTe.Overlay.OverlayManager.Instance.Place();   // 出すモニターが変わったかもしれない
     }
 
     private void ShowSavedFeedback()
@@ -147,7 +170,8 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     private void SoundCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         ScheduleSave();
-        if (_ready && SoundCombo.SelectedItem is OptionItem sound) NotificationSoundPlayer.Play(sound.Key, VolumeSlider.Value / 100);
+        // 選んだ音を鳴らしてみる(通知音・警報音のどちらでも)
+        if (_ready && sender is System.Windows.Controls.ComboBox { SelectedItem: OptionItem sound }) NotificationSoundPlayer.Play(sound.Key, VolumeSlider.Value / 100);
     }
 
     private void Source_Changed(object sender, SelectionChangedEventArgs e)
@@ -158,6 +182,80 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         ShowSavedFeedback();
         CurrentApp.RestartQuakeService();
     }
+
+    private void Silent_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        S.SilentAllowEewWarning = SilentEewCheck.IsChecked == true;
+        SilentEewCheck.IsEnabled = SilentToggle.IsChecked == true;
+        CurrentApp.SetSilent(SilentToggle.IsChecked == true);   // 保存もする
+        ShowSavedFeedback();
+    }
+
+    /// <summary>使う機能のスイッチ(初めての起動で選んだ物を、ここで変えられる)</summary>
+    private void BuildFeatureList()
+    {
+        FeatureList.Children.Clear();
+        foreach (var f in Features.All)
+        {
+            var toggle = new Wpf.Ui.Controls.ToggleSwitch { IsChecked = Features.IsOn(f.Key), VerticalAlignment = VerticalAlignment.Center };
+            var key = f.Key;
+            toggle.Click += (_, _) =>
+            {
+                Features.Set(key, toggle.IsChecked == true);
+                CurrentApp.ApplyFeatures();
+                ShowSavedFeedback();
+            };
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = f.Name, FontSize = 13.5 });
+            text.Children.Add(new TextBlock { Text = f.Description, Style = (Style)FindResource("NoteTextStyle"), Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            DockPanel.SetDock(toggle, Dock.Right);
+            row.Children.Add(toggle);
+            var icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = f.Icon, FontSize = 16, Margin = new Thickness(0, 2, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            row.Children.Add(text);
+            FeatureList.Children.Add(row);
+        }
+    }
+
+    private void UpdateVoiceUi()
+    {
+        var mode = VoiceAnnouncer.Instance.Mode;
+        WindowsVoiceCombo.Visibility = mode == VoiceMode.Windows ? Visibility.Visible : Visibility.Collapsed;
+        VoiceTestButton.IsEnabled = mode != VoiceMode.Off;
+        VoiceNoteText.Text = mode switch
+        {
+            VoiceMode.Zundamon => VoiceAnnouncer.HasZundamonClips
+                ? "通知音のあとに内容をしゃべります(音量は上の «音量»)。声: VOICEVOX:ずんだもん(前もって作った声をつないでいます。一覧にない震源の名前は飛ばします)"
+                : "ずんだもんの声のファイルが見つかりません(インストールし直してください)",
+            VoiceMode.Windows => "通知音のあとに内容をしゃべります(音量は上の «音量»)。Windows に入っている声を使います",
+            _ => "通知の内容はしゃべりません",
+        };
+    }
+
+    private void VoiceMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || VoiceModeCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        S.VoiceMode = tag;
+        S.Save();
+        VoiceAnnouncer.Instance.WindowsVoice = WindowsVoiceCombo.SelectedItem as string;
+        VoiceAnnouncer.Instance.SetMode(Enum.TryParse<VoiceMode>(tag, out var mode) ? mode : VoiceMode.Off);
+        UpdateVoiceUi();
+        ShowSavedFeedback();
+    }
+
+    private void WindowsVoice_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || WindowsVoiceCombo.SelectedItem is not string name) return;
+        S.WindowsVoiceName = name;
+        S.Save();
+        VoiceAnnouncer.Instance.WindowsVoice = name;
+        ShowSavedFeedback();
+    }
+
+    private void VoiceTest_Click(object sender, RoutedEventArgs e) => VoiceAnnouncer.Instance.Speak(VoiceText.Test);
 
     private void Wolfx_Click(object sender, RoutedEventArgs e)
     {

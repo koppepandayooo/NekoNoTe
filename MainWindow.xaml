@@ -10,6 +10,7 @@
         xmlns:settings="clr-namespace:NekoNoTe.Settings"
         xmlns:lanshare="clr-namespace:NekoNoTe.LanShare"
         xmlns:recorder="clr-namespace:NekoNoTe.Recorder"
+        xmlns:overlay="clr-namespace:NekoNoTe.Overlay"
         Title="NekoNoTe"
         Width="1536" Height="864"
         MinWidth="860" MinHeight="560"
@@ -65,6 +66,20 @@
                                          HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="新しいバージョンがあります"/>
                             </Grid>
                         </ToggleButton>
+                        <!-- オーバーレイは設定の上に固定 -->
+                        <ToggleButton x:Name="OverlayNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <ui:SymbolIcon Symbol="WindowNew24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="通知・オーバーレイ" FontSize="13.5" VerticalAlignment="Center"/>
+                                <Border x:Name="OverlayNavActivity" Grid.Column="2" HorizontalAlignment="Right" CornerRadius="8" Padding="7,1"
+                                        Background="#264CD964" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="6" Height="6" Fill="#4CD964" VerticalAlignment="Center"/>
+                                        <TextBlock Text="表示中" FontSize="10" Foreground="#4CD964" Margin="5,0,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </ToggleButton>
                         <ToggleButton x:Name="SettingsNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <ui:SymbolIcon Symbol="Settings24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -82,7 +97,7 @@
                                 </Grid>
                             </ToggleButton>
 
-                            <TextBlock Text="防災" Style="{StaticResource SidebarSectionStyle}"/>
+                            <TextBlock x:Name="DisasterSectionText" Text="防災" Style="{StaticResource SidebarSectionStyle}"/>
                             <ToggleButton x:Name="EarthquakeNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <ui:SymbolIcon Symbol="Pulse24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -96,7 +111,7 @@
                                 </Grid>
                             </ToggleButton>
 
-                            <TextBlock Text="ゲーム" Style="{StaticResource SidebarSectionStyle}"/>
+                            <TextBlock x:Name="GameSectionText" Text="ゲーム" Style="{StaticResource SidebarSectionStyle}"/>
                             <ToggleButton x:Name="RobloxNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <ui:SymbolIcon Symbol="Cube24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -104,7 +119,7 @@
                                 </Grid>
                             </ToggleButton>
 
-                            <TextBlock Text="ツール" Style="{StaticResource SidebarSectionStyle}"/>
+                            <TextBlock x:Name="ToolSectionText" Text="ツール" Style="{StaticResource SidebarSectionStyle}"/>
                             <ToggleButton x:Name="RecorderNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <ui:SymbolIcon Symbol="Record24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -145,6 +160,7 @@
                     <lanshare:LanSharePanel x:Name="LanSharePanel" Visibility="Collapsed"/>
                     <recorder:RecorderPanel x:Name="RecorderPanel" Visibility="Collapsed"/>
                     <updates:UpdatePanel x:Name="UpdatePanel" Visibility="Collapsed"/>
+                    <overlay:OverlayPanel x:Name="OverlayPanel" Visibility="Collapsed"/>
                     <settings:SettingsPanel x:Name="SettingsPanel" Visibility="Collapsed"/>
                 </Grid>
             </Border>

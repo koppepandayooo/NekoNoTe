@@ -24,7 +24,10 @@ public partial class NotificationWindow : Window
     private readonly TimeSpan _displayDuration;
     /// <summary>残り時間のバーが減りきるまでの長さ(カウントダウン中は到達まで延びる)</summary>
     private TimeSpan _remainingDuration;
-    private DispatcherTimer? _moveTimer;
+    // 窓を動かす処理(画面の書き換えに合わせて毎フレーム呼ぶ)。
+    // 前は 15ms のタイマーで動かしていたが、Windows のタイマーは 15.6ms 刻みなので、
+    // 1 回おきに動かないフレームができてカクついていた
+    private EventHandler? _moveFrame;
     private int _currentStackOffset;
     private System.Windows.Forms.Screen? _currentScreen;
     private NotificationCorner _currentCorner;
@@ -33,7 +36,22 @@ public partial class NotificationWindow : Window
     public int PhysicalHeight { get; private set; }
 
     /// <summary>表示中の通知の元になった AlertInfo.Id(到達時刻があとから分かった時に探すのに使う)</summary>
-    public string AlertId { get; }
+    public string AlertId { get; private set; }
+
+    /// <summary>同じ出来事の続報で差し替えるための鍵(NotificationManager.GroupKey)</summary>
+    public string GroupKey { get; init; } = "";
+
+    /// <summary>大事な通知か(出しすぎた時に後回しで消す)</summary>
+    public bool IsCritical { get; private set; }
+
+    /// <summary>消える途中か(並びの数に入れない)</summary>
+    public bool IsLeaving => _isClosing;
+
+    public NotificationCorner Corner => _currentCorner;
+    public string? ScreenName => _currentScreen?.DeviceName;
+
+    /// <summary>消え始めた(まわりの通知を詰めるのに使う)</summary>
+    public event Action? LeavingStarted;
 
     // 到達してからもしばらくは出したままにする
     private static readonly TimeSpan KeepAfterArrival = TimeSpan.FromSeconds(10);
@@ -48,11 +66,7 @@ public partial class NotificationWindow : Window
     {
         InitializeComponent();
         AlertId = alert.Id;
-        TitleText.Text = alert.Title;
-        BodyText.Text = alert.Body;
-        BodyText.Visibility = string.IsNullOrWhiteSpace(alert.Body) ? Visibility.Collapsed : Visibility.Visible;
-        TimeText.Text = alert.ReportedAt.ToLocalTime().ToString("HH:mm");
-        ApplyKindStyle(alert);
+        SetContent(alert);
 
         _displayDuration = TimeSpan.FromSeconds(Math.Max(2, durationSeconds));
         _remainingDuration = _displayDuration;
@@ -66,10 +80,68 @@ public partial class NotificationWindow : Window
             SlideOutAndClose();
         };
 
-        if (alert.Kind == AlertKind.EewWarning && !alert.IsCancelled && alert.Detail?.ArrivalTime is { } arrival)
+        if (alert.Kind == AlertKind.EewWarning && !IsCancel(alert) && alert.Detail?.ArrivalTime is { } arrival)
         {
             StartCountdown(arrival);
         }
+    }
+
+    /// <summary>取り消しの報(元の報を取り消し済みにした物と、取消報そのもの)</summary>
+    private static bool IsCancel(AlertInfo alert) => alert.IsCancelled || alert.CancelsAlertId is not null;
+
+    private void SetContent(AlertInfo alert)
+    {
+        IsCritical = alert.IsCritical && !IsCancel(alert);
+        TitleText.Text = alert.Title;
+        BodyText.Text = alert.Body;
+        BodyText.Visibility = string.IsNullOrWhiteSpace(alert.Body) ? Visibility.Collapsed : Visibility.Visible;
+        TimeText.Text = alert.ReportedAt.ToLocalTime().ToString("HH:mm");
+        ApplyKindStyle(alert);
+    }
+
+    /// <summary>
+    /// 同じ出来事の続報で中身を差し替える(予報 → 警報、警報 → 取り消し、震度速報 → 震源・震度情報)。
+    /// 出しておく時間は最初から数え直す。到達予想があればカウントダウンを続け、取り消しなら消す。
+    /// </summary>
+    public void UpdateAlert(AlertInfo alert)
+    {
+        if (_isClosing) return;
+        AlertId = alert.Id;
+        SetContent(alert);
+
+        var arrival = IsCancel(alert) || alert.Kind != AlertKind.EewWarning ? null : alert.Detail?.ArrivalTime ?? _arrival;
+        if (arrival is { } a && DateTimeOffset.Now - a <= CountdownStale)
+        {
+            StartCountdown(a);   // 時間の数え直しと、並べ直しもここでする
+            return;
+        }
+
+        _countdownTimer?.Stop();
+        _arrival = null;
+        CountdownBorder.Visibility = Visibility.Collapsed;
+        _dismissTimer.Stop();
+        _dismissTimer.Interval = _displayDuration;
+        _remainingDuration = _displayDuration;
+        _dismissTimer.Start();
+        StartRemainingTimeAnimation();
+        Relayout();
+    }
+
+    /// <summary>早めに消す(出しすぎた時)</summary>
+    public void Dismiss()
+    {
+        _dismissTimer.Stop();
+        SlideOutAndClose();
+    }
+
+    /// <summary>中身が変わって高さが変わった時に、測り直して並べ直す</summary>
+    private void Relayout()
+    {
+        UpdateLayout();
+        var (_, physicalHeight) = MeasurePhysicalSize();
+        PhysicalHeight = physicalHeight;
+        HeightChanged?.Invoke();
+        MoveToCurrentSlot();
     }
 
     /// <summary>
@@ -106,11 +178,7 @@ public partial class NotificationWindow : Window
         {
             _dismissTimer.Start();
             StartRemainingTimeAnimation();
-            UpdateLayout();
-            var (_, physicalHeight) = MeasurePhysicalSize();
-            PhysicalHeight = physicalHeight;
-            HeightChanged?.Invoke();
-            MoveToCurrentSlot();
+            Relayout();
         }
     }
 
@@ -161,7 +229,7 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
             AlertKind.Schedule => (Wpf.Ui.Controls.SymbolRegular.CalendarLtr24, "予定", System.Windows.Media.Color.FromRgb(0x8A, 0xE0, 0x9A)),
             _ => (Wpf.Ui.Controls.SymbolRegular.Info24, "NekoNoTe", System.Windows.Media.Color.FromRgb(0x60, 0xCD, 0xFF)),
         };
-        if (alert.IsCancelled)
+        if (IsCancel(alert))
         {
             symbol = Wpf.Ui.Controls.SymbolRegular.DismissCircle24;
             label = alert.Kind == AlertKind.EewWarning ? "緊急地震速報(取り消し)" : label + "(取り消し)";
@@ -180,8 +248,9 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
         IconChip.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2E, color.R, color.G, color.B));
         GlowStop.Color = System.Windows.Media.Color.FromArgb(0x38, color.R, color.G, color.B);
         RemainingTimeBar.Background = brush;
-        if (alert.IsCritical && !alert.IsCancelled)
-            Card.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x80, color.R, color.G, color.B));
+        Card.BorderBrush = new SolidColorBrush(IsCritical
+            ? System.Windows.Media.Color.FromArgb(0x80, color.R, color.G, color.B)
+            : System.Windows.Media.Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -197,7 +266,14 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
     /// </summary>
     public void ShowOn(System.Windows.Forms.Screen screen, NotificationCorner corner, int stackOffsetPhysicalPixels)
     {
+        // 先に出す画面の中へ置いてから測る(画面ごとに拡大率が違うと、別の画面で測った高さがずれて重なる)。
+        // 置いている間は見えないようにしておく
+        Opacity = 0;
         Show();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST,
+            screen.Bounds.Left + screen.Bounds.Width / 2, screen.Bounds.Top + screen.Bounds.Height / 2, 0, 0,
+            NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
         UpdateLayout();
 
         var (physicalWidth, physicalHeight) = MeasurePhysicalSize();
@@ -212,8 +288,9 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
         // 通知の一部が突然現れないよう、ウィンドウ全体を画面外から滑り込ませる。
         var startX = isRightAnchored ? screen.Bounds.Right + 8 : screen.Bounds.Left - physicalWidth - 8;
 
-        NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, NativeMethods.HWND_TOPMOST,
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST,
             startX, finalY, 0, 0, NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        Opacity = 1;
 
         AnimateWindowMove(startX, finalY, finalX, finalY, MoveAnimationDuration, MoveEasing.Enter);
 
@@ -236,16 +313,21 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
         IconScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         IconScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
 
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0, _remainingDuration)
+        var bar = new System.Windows.Media.Animation.DoubleAnimation(1, 0, _remainingDuration)
         {
             EasingFunction = null,
             FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd,
-        });
+        };
+        // 透明な窓+影は書き直しが重いので、ゆっくり減るだけのバーは 1 秒に 20 回で十分
+        System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(bar, 20);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, bar);
     }
 
     /// <summary>他の通知が閉じて詰める際、フェードやタイマーは再始動せず現在位置から新しい位置へスライドさせる。</summary>
-    public void Reposition(System.Windows.Forms.Screen screen, NotificationCorner corner, int stackOffsetPhysicalPixels)
+    public void Reposition(int stackOffsetPhysicalPixels)
     {
+        if (_currentScreen is not { } screen) return;
+        var corner = _currentCorner;
         // 退出アニメーションを並び替えで上書きすると、完了時のCloseまで失われて
         // タイマー停止済みの通知が画面に残るため、退出中は位置変更を受け付けない。
         if (_isClosing)
@@ -279,29 +361,51 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
     /// </summary>
     private void AnimateWindowFollow(int fromX, int fromY, int toX, int toY)
     {
-        _moveTimer?.Stop();
+        StopMove();
 
         var hwnd = new WindowInteropHelper(this).Handle;
         var x = (double)fromX;
         var y = (double)fromY;
-        _moveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
-        _moveTimer.Tick += (_, _) =>
+        var last = DateTime.UtcNow;
+        StartMove(() =>
         {
-            x += (toX - x) * 0.2;
-            y += (toY - y) * 0.2;
+            // 15ms ごとに残りの 20% 進む、を経った時間に合わせて計算する(フレームの間隔がずれても同じ速さ。止まっていた分は飛ばさない)
+            var now = DateTime.UtcNow;
+            var k = 1 - Math.Pow(0.8, Math.Clamp((now - last).TotalMilliseconds, 0, 34) / 15.0);
+            last = now;
+            x += (toX - x) * k;
+            y += (toY - y) * k;
 
-            if (Math.Abs(toX - x) < 0.75 && Math.Abs(toY - y) < 0.75)
+            var done = Math.Abs(toX - x) < 0.75 && Math.Abs(toY - y) < 0.75;
+            if (done)
             {
                 x = toX;
                 y = toY;
-                _moveTimer!.Stop();
             }
 
             NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST,
                 (int)Math.Round(x), (int)Math.Round(y), 0, 0,
                 NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            return done;
+        });
+    }
+
+    /// <summary>毎フレーム step を呼ぶ。step が true を返したら終わり</summary>
+    private void StartMove(Func<bool> step)
+    {
+        StopMove();
+        _moveFrame = (_, _) =>
+        {
+            if (step()) StopMove();
         };
-        _moveTimer.Start();
+        System.Windows.Media.CompositionTarget.Rendering += _moveFrame;
+    }
+
+    private void StopMove()
+    {
+        if (_moveFrame is null) return;
+        System.Windows.Media.CompositionTarget.Rendering -= _moveFrame;
+        _moveFrame = null;
     }
 
     private void AnimateWindowMove(
@@ -313,15 +417,19 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
         MoveEasing easing,
         Action? completed = null)
     {
-        _moveTimer?.Stop();
-
         var hwnd = new WindowInteropHelper(this).Handle;
-        var start = DateTime.UtcNow;
+        // 進み具合はフレームごとに足していく。1 フレームで進めるのは 34ms 分まで:
+        // 出たばかりの窓は最初の描画に数百 ms かかることがあり、経った時間そのままで進めると
+        // すべりを飛ばして一気に定位置へ跳んでしまう(カクつきに見えた)
+        var elapsed = 0.0;
+        DateTime? last = null;
 
-        _moveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
-        _moveTimer.Tick += (_, _) =>
+        StartMove(() =>
         {
-            var t = Math.Min(1.0, (DateTime.UtcNow - start).TotalMilliseconds / duration.TotalMilliseconds);
+            var now = DateTime.UtcNow;
+            if (last is { } prev) elapsed += Math.Min(34, (now - prev).TotalMilliseconds);
+            last = now;
+            var t = Math.Min(1.0, elapsed / duration.TotalMilliseconds);
             var eased = easing switch
             {
                 // 入場はすばやく姿を見せて、所定位置へ柔らかく着地する。
@@ -341,11 +449,12 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
 
             if (t >= 1.0)
             {
-                _moveTimer!.Stop();
+                // 終わりの処理(Close)の中から次の動きが始まることがあるので、先に止めてから呼ぶ
+                StopMove();
                 completed?.Invoke();
             }
-        };
-        _moveTimer.Start();
+            return false;
+        });
     }
 
     private static (int x, int y) ComputePosition(
@@ -379,7 +488,8 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
         }
 
         _isClosing = true;
-        _moveTimer?.Stop();
+        StopMove();
+        LeavingStarted?.Invoke();
         if (_currentScreen is null)
         {
             Close();
@@ -404,7 +514,7 @@ System.Windows.Media.Color.FromRgb(0xFF, 0x5C, 0x5C)),
     protected override void OnClosed(EventArgs e)
     {
         _dismissTimer.Stop();
-        _moveTimer?.Stop();
+        StopMove();
         _countdownTimer?.Stop();
         base.OnClosed(e);
     }

@@ -85,6 +85,14 @@ internal static class NativeMethods
     /// ウィンドウをクリック・マウスイベントが背後へ完全に貫通する状態にする。
     /// これによりオーバーレイの下にあるゲームやアプリの操作を妨げない。
     /// </summary>
+    /// <summary>クリックを下の窓へ通すか(オーバーレイの部品。位置を編集している間だけ通さない)</summary>
+    public static void SetClickThrough(IntPtr hWnd, bool through)
+    {
+        var exStyle = GetWindowExStyle(hWnd) | WS_EX_LAYERED | WS_EX_TOOLWINDOW;
+        exStyle = through ? exStyle | WS_EX_TRANSPARENT : exStyle & ~WS_EX_TRANSPARENT;
+        SetWindowExStyle(hWnd, exStyle);
+    }
+
     public static void MakeClickThrough(IntPtr hWnd)
     {
         var exStyle = GetWindowExStyle(hWnd);

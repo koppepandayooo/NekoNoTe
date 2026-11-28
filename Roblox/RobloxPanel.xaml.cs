@@ -75,7 +75,8 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
     private void Render()
     {
         AccountList.Children.Clear();
-        var items = RobloxAccounts.Items.OrderByDescending(a => a.LastUsed).ToList();
+        // 並びは固定(追加した順。«…» のメニューで動かせる)。前は «最近起動した順» で、起動するたびにいちばん上へ動いていた
+        var items = RobloxAccounts.Items.ToList();
         CountText.Text = items.Count > 0 ? $"{items.Count} 個" : "";
         EmptyState.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ListScroll.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -132,6 +133,16 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
                     System.Windows.MessageBoxButton.OKCancel, MessageBoxImage.Question) == System.Windows.MessageBoxResult.OK)
                 RobloxAccounts.Remove(a);
         };
+        // 並び替え(一覧の位置は、起動しても動かない)
+        var index = RobloxAccounts.Items.ToList().IndexOf(a);
+        var count = RobloxAccounts.Items.Count;
+        var first = new WpfMenuItem { Header = "いちばん上へ", IsEnabled = index > 0 };
+        first.Click += (_, _) => RobloxAccounts.MoveToEnd(a, top: true);
+        var last = new WpfMenuItem { Header = "いちばん下へ", IsEnabled = index < count - 1 };
+        last.Click += (_, _) => RobloxAccounts.MoveToEnd(a, top: false);
+        menu.Items.Add(first);
+        menu.Items.Add(last);
+        menu.Items.Add(new Separator());
         menu.Items.Add(alias);
         menu.Items.Add(remove);
         var more = new WpfButton { Width = 34, Height = 34, Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), ContextMenu = menu,
@@ -142,16 +153,70 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
         right.Children.Add(launch);
         right.Children.Add(more);
 
+        // 名前の左のつまみをドラッグして並べ替える(放した所の上・下に入る)
+        var grip = new Border
+        {
+            Width = 22, Margin = new Thickness(0, 0, 6, 0), Background = System.Windows.Media.Brushes.Transparent,
+            Cursor = System.Windows.Input.Cursors.SizeAll, ToolTip = "ドラッグして並べ替え",
+            Child = new SymbolIcon { Symbol = SymbolRegular.ReOrderDotsVertical24, FontSize = 16, Opacity = 0.55, VerticalAlignment = VerticalAlignment.Center },
+        };
+
         var dock = new DockPanel();
+        DockPanel.SetDock(grip, Dock.Left);
         DockPanel.SetDock(avatar, Dock.Left);
         DockPanel.SetDock(right, Dock.Right);
+        dock.Children.Add(grip);
         dock.Children.Add(avatar);
         dock.Children.Add(right);
         dock.Children.Add(names);
-        return new Border
+        var row = new Border
         {
             CornerRadius = new CornerRadius(12), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 8),
-            Background = new SolidColorBrush(WpfColor.FromArgb(0x0F, 0xFF, 0xFF, 0xFF)), Child = dock,
+            Background = new SolidColorBrush(WpfColor.FromArgb(0x0F, 0xFF, 0xFF, 0xFF)), Child = dock, AllowDrop = true,
+            BorderBrush = (System.Windows.Media.Brush)FindResource("AccentBrush"), BorderThickness = new Thickness(0),
+        };
+        AttachDrag(grip, row, a);
+        return row;
+    }
+
+    // ---------- ドラッグで並べ替え ----------
+
+    private const string DragFormat = "NekoRobloxAccount";
+
+    private void AttachDrag(Border grip, Border row, RobloxAccount account)
+    {
+        System.Windows.Point? pressedAt = null;
+        grip.PreviewMouseLeftButtonDown += (_, e) => pressedAt = e.GetPosition(this);
+        grip.PreviewMouseLeftButtonUp += (_, _) => pressedAt = null;
+        grip.PreviewMouseMove += (_, e) =>
+        {
+            if (pressedAt is not { } start || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+            var now = e.GetPosition(this);
+            if (Math.Abs(now.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance && Math.Abs(now.X - start.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+            pressedAt = null;
+            row.Opacity = 0.45;   // つかんでいる行を薄く
+            try { DragDrop.DoDragDrop(grip, new System.Windows.DataObject(DragFormat, account), System.Windows.DragDropEffects.Move); }
+            finally { row.Opacity = 1; }
+        };
+
+        // 放す所: 行の上半分なら上に、下半分なら下に入る。入る所に線を出す
+        bool After(System.Windows.DragEventArgs e) => e.GetPosition(row).Y > row.ActualHeight / 2;
+        row.DragOver += (_, e) =>
+        {
+            if (!e.Data.GetDataPresent(DragFormat)) return;
+            e.Effects = System.Windows.DragDropEffects.Move;
+            row.BorderThickness = After(e) ? new Thickness(0, 0, 0, 2) : new Thickness(0, 2, 0, 0);
+            e.Handled = true;
+        };
+        row.DragLeave += (_, _) => row.BorderThickness = new Thickness(0);
+        row.Drop += (_, e) =>
+        {
+            row.BorderThickness = new Thickness(0);
+            if (e.Data.GetData(DragFormat) is not RobloxAccount dragged || ReferenceEquals(dragged, account)) return;
+            var list = RobloxAccounts.Items.ToList();
+            var index = list.IndexOf(account) + (After(e) ? 1 : 0);
+            if (list.IndexOf(dragged) < index) index--;   // 自分を抜いた後の位置
+            RobloxAccounts.MoveTo(dragged, index);
         };
     }
 
@@ -212,6 +277,77 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
         MoreMenu.IsOpen = true;
     }
 
+    /// <summary>«ユーザー名:パスワード» を何行か貼ってもらい、1 つずつログイン画面を開いて追加する</summary>
+    private async void AddBulk_Click(object sender, RoutedEventArgs e)
+    {
+        var box = new System.Windows.Controls.TextBox
+        {
+            Margin = new Thickness(0, 8, 0, 0), Height = 160, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+        };
+        var ok = new WpfButton { Content = "ログインを始める", Height = 32, Padding = new Thickness(14, 0, 14, 0), Style = (Style)FindResource("AccentButtonStyle"), Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        var lines = new List<(string User, string Pass)>();
+        var win = new Window
+        {
+            Title = "ユーザー名:パスワードでまとめて追加", Width = 480, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Style = (Style)System.Windows.Application.Current.FindResource(typeof(Window)),
+            Content = new StackPanel
+            {
+                Margin = new Thickness(18),
+                Children =
+                {
+                    new WpfTextBlock { Text = "1 行に 1 アカウントずつ «ユーザー名:パスワード» の形で貼り付けてください。", TextWrapping = TextWrapping.Wrap },
+                    box,
+                    new WpfTextBlock
+                    {
+                        Text = "1 つずつ Roblox のログイン画面が開いて、自動で入力します。ロボット確認や 2 段階認証は自分で済ませてください。パスワードは保存しません。一度にたくさんログインすると Roblox に止められることがあるので、数個ずつがおすすめです。",
+                        TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 8, 0, 0),
+                        Foreground = (System.Windows.Media.Brush)FindResource("TextSecondaryBrush"),
+                    },
+                    ok,
+                },
+            },
+        };
+        ok.Click += (_, _) =>
+        {
+            foreach (var raw in box.Text.Split('\n'))
+            {
+                var line = raw.Trim();
+                var colon = line.IndexOf(':');   // パスワードに «:» が入っていてもいいように、最初の «:» で分ける
+                if (colon <= 0 || colon == line.Length - 1) continue;
+                lines.Add((line[..colon].Trim(), line[(colon + 1)..]));
+            }
+            win.Close();
+        };
+        win.ShowDialog();
+        box.Clear();
+        if (lines.Count == 0) return;
+
+        int added = 0, skipped = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var (user, pass) = lines[i];
+            var login = new RobloxLoginWindow(user, pass, $"{i + 1} / {lines.Count}") { Owner = Window.GetWindow(this) };
+            var result = login.ShowDialog();
+            if (result == true && login.Cookie != null)
+            {
+                try
+                {
+                    var acc = await RobloxApi.ValidateAsync(login.Cookie);
+                    if (acc != null) { RobloxAccounts.AddOrUpdate(acc); added++; }
+                    else skipped++;
+                }
+                catch { skipped++; }
+            }
+            else skipped++;
+            if (login.StopAll) { skipped += lines.Count - i - 1; break; }
+        }
+        lines.Clear();
+        ShowMessage($"{added} 個追加しました。" + (skipped > 0 ? $"{skipped} 個は追加していません(飛ばした・やめた・ログインできなかった)。" : ""), bad: added == 0);
+        await LoadHeadshotsAsync();
+    }
+
     private async void AddCookie_Click(object sender, RoutedEventArgs e)
     {
         var box = new System.Windows.Controls.PasswordBox { Margin = new Thickness(0, 8, 0, 0) };
@@ -252,14 +388,20 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
 
     private async void ImportRam_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var files = RobloxAccounts.FindAccountManagerFiles();
+        string? path = files.OrderByDescending(f => File.GetLastWriteTime(f)).FirstOrDefault();
+        if (path == null || files.Count > 1)
         {
-            Title = "Roblox Account Manager の AccountData.json",
-            Filter = "AccountData.json|AccountData.json|JSON|*.json",
-            FileName = "AccountData.json",
-        };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        var path = dialog.FileName;
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Roblox Account Manager の AccountData.json",
+                Filter = "AccountData.json|AccountData.json|JSON|*.json",
+                InitialDirectory = path != null ? System.IO.Path.GetDirectoryName(path) : null,
+                FileName = "AccountData.json",
+            };
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+            path = dialog.FileName;
+        }
         try
         {
             var list = RobloxAccounts.ReadAccountManager(path);

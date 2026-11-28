@@ -74,6 +74,13 @@ public partial class HomePanel : System.Windows.Controls.UserControl
             : "地震が起きると、自動で通知します。遅れたり届かないことがあるので、スマホの緊急速報もオンにしておいてください。";
     }
 
+    /// <summary>使う機能に合わせてカードを出す・隠す</summary>
+    public void ApplyFeatures(bool quake, bool roblox)
+    {
+        RecentQuakeCard.Visibility = EewCard.Visibility = quake ? Visibility.Visible : Visibility.Collapsed;
+        RobloxCard.Visibility = roblox ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OpenEarthquake_Click(object sender, RoutedEventArgs e) => OpenEarthquakeRequested?.Invoke();
     private void OpenRoblox_Click(object sender, RoutedEventArgs e) => OpenRobloxRequested?.Invoke();
     private void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke();

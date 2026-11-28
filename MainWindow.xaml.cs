@@ -19,6 +19,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             (RecorderNavButton, RecorderPanel),
             (LanShareNavButton, LanSharePanel),
             (UpdateNavButton, UpdatePanel),
+            (OverlayNavButton, OverlayPanel),
             (SettingsNavButton, SettingsPanel),
         };
 
@@ -36,7 +37,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _activePanel = HomePanel;
         HomePanel.OpenEarthquakeRequested += () => NavButton_Click(EarthquakeNavButton, new RoutedEventArgs());
         HomePanel.OpenRobloxRequested += () => NavButton_Click(RobloxNavButton, new RoutedEventArgs());
-        HomePanel.OpenSettingsRequested += () => NavButton_Click(SettingsNavButton, new RoutedEventArgs());
+        // ホームの緊急地震速報のカードの «設定を開く» は、地震の設定がある «通知・オーバーレイ» へ
+        HomePanel.OpenSettingsRequested += () => NavButton_Click(OverlayNavButton, new RoutedEventArgs());
         void UpdateLanShareBadge() => LanShareNavActivity.Visibility =
             NekoNoTe.LanShare.LanShareService.Instance.Enabled ? Visibility.Visible : Visibility.Collapsed;
         NekoNoTe.LanShare.LanShareService.Instance.StateChanged += () => Dispatcher.BeginInvoke(UpdateLanShareBadge);
@@ -54,6 +56,26 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             RecorderNavDot.Fill = RecorderNavText.Foreground = new System.Windows.Media.SolidColorBrush(color);
             RecorderNavText.Text = text;
         });
+        // 通知の設定は «通知・オーバーレイ» のタブに置く(カードの中身と処理は SettingsPanel のまま)
+        // 地震のカードも一緒に(どの震度から通知するか・受信のしかた)
+        foreach (var card in new FrameworkElement[] { SettingsPanel.NotificationCard, SettingsPanel.QuakeSettingsCard })
+            if (card.Parent is System.Windows.Controls.Panel cardParent) cardParent.Children.Remove(card);
+        OverlayPanel.HostNotificationSettings(SettingsPanel.NotificationCard, SettingsPanel.QuakeSettingsCard);
+
+        // オーバーレイ: 出すモニターは通知と同じ
+        var overlay = NekoNoTe.Overlay.OverlayManager.Instance;
+        overlay.Init(NekoNoTe.Settings.AppSettings.Current, NotificationScreen);
+        overlay.AttachHistory(history);
+        OverlayPanel.SetMonitorText("出す画面: 通知と同じ(下の «通知» で変えられます)");
+        OverlayPanel.SetNotificationCorner(NekoNoTe.Settings.AppSettings.Current.NotificationCorner);
+        void UpdateOverlayBadge() => OverlayNavActivity.Visibility = overlay.AnyEnabled ? Visibility.Visible : Visibility.Collapsed;
+        overlay.Changed += UpdateOverlayBadge;
+        UpdateOverlayBadge();
+        if (!Environment.GetCommandLineArgs().Contains("--ui-test")) overlay.Apply();
+        // パフォーマンスの部品を出している間だけ、1 秒ごとに使用率を測る(測る物は重いので、初めて使う時に裏で作る)
+        _performanceTimer.Tick += async (_, _) => await SamplePerformanceAsync();
+        _performanceTimer.Start();
+
         UpdatePanel.UpdateAvailableChanged += available =>
             UpdateNavActivity.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         Loaded += async (_, _) =>
@@ -61,6 +83,29 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (NekoNoTe.Settings.AppSettings.Current.CheckUpdatesOnStartup) await UpdatePanel.CheckSilentlyAsync();
         };
     }
+
+    private readonly System.Windows.Threading.DispatcherTimer _performanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private NekoNoTe.Services.PerformanceMetricsService? _performanceMetrics;
+    private bool _sampling;
+
+    private async Task SamplePerformanceAsync()
+    {
+        var overlay = NekoNoTe.Overlay.OverlayManager.Instance;
+        if (_sampling || !overlay.PerformanceEnabled) return;
+        _sampling = true;
+        try
+        {
+            var snapshot = await Task.Run(() => (_performanceMetrics ??= new NekoNoTe.Services.PerformanceMetricsService()).Sample());
+            overlay.Update(snapshot);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        finally { _sampling = false; }
+    }
+
+    /// <summary>通知(とオーバーレイ)を出すモニター</summary>
+    private static System.Windows.Forms.Screen NotificationScreen() =>
+        System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == NekoNoTe.Settings.AppSettings.Current.MonitorDeviceName)
+        ?? System.Windows.Forms.Screen.PrimaryScreen!;
 
     /// <summary>背景画像と、そのぼかし・暗さを設定に合わせる</summary>
     private void ApplyBackground()
@@ -105,6 +150,26 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
     }
 
+    /// <summary>使う機能に合わせて、サイドバーのタブとホームのカードを出す・隠す</summary>
+    public void ApplyFeatures()
+    {
+        static Visibility V(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        var quake = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Earthquake);
+        var roblox = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Roblox);
+        var recorder = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Recorder);
+        var lan = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.LanShare);
+        EarthquakeNavButton.Visibility = DisasterSectionText.Visibility = V(quake);
+        RobloxNavButton.Visibility = GameSectionText.Visibility = V(roblox);
+        RecorderNavButton.Visibility = V(recorder);
+        LanShareNavButton.Visibility = V(lan);
+        ToolSectionText.Visibility = V(recorder || lan);
+        HomePanel.ApplyFeatures(quake, roblox);
+
+        // 開いているタブを隠したら、ホームに戻る
+        var active = Pages.FirstOrDefault(p => ReferenceEquals(p.Panel, _activePanel)).Button;
+        if (active is not null && active.Visibility != Visibility.Visible) NavButton_Click(HomeNavButton, new RoutedEventArgs());
+    }
+
     public void ShowTestAlert(NekoNoTe.Models.AlertInfo alert)
     {
         EarthquakePanel.ShowTestAlert(alert);
@@ -136,6 +201,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     /// <summary>地震が起きた時、画面が出ていれば地震タブを開いて最新の情報を選ぶ</summary>
     public void ShowRealtimeAlert(NekoNoTe.Models.AlertInfo alert)
     {
+        if (!NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Earthquake)) return;
         EarthquakePanel.SelectAlert(alert);
         if (IsVisible) NavButton_Click(EarthquakeNavButton, new RoutedEventArgs());
     }

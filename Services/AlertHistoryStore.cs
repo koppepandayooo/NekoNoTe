@@ -100,7 +100,9 @@ public sealed class AlertHistoryStore
             var sameName = !string.IsNullOrEmpty(f.Detail.HypocenterName) && f.Detail.HypocenterName == quake.Detail?.HypocenterName;
             var near = f.Detail.Latitude is { } la1 && f.Detail.Longitude is { } lo1 && quake.Detail?.Latitude is { } la2 && quake.Detail?.Longitude is { } lo2
                        && Math.Abs(la1 - la2) <= 1 && Math.Abs(lo1 - lo2) <= 1;
-            if (!sameName && !near) continue;
+            // 震度速報(最初の地震情報)には震源がまだ入っていない。その時は時刻だけで同じ地震とみなす
+            var placeUnknown = string.IsNullOrEmpty(quake.Detail?.HypocenterName) && quake.Detail?.Latitude is null;
+            if (!sameName && !near && !placeUnknown) continue;
             Items.Remove(f);
             removed = true;
         }

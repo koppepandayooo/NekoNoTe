@@ -47,6 +47,9 @@ public sealed class P2pQuakeService
     /// <summary>受信できているか、サイドバーに出す文字</summary>
     public event Action<bool, string>? StatusChanged;
 
+    /// <summary>津波予報が解除された(オーバーレイの津波の帯を消すのに使う)</summary>
+    public event Action? TsunamiCleared;
+
     public P2pQuakeService(AppSettings config)
     {
         _config = config;
@@ -315,6 +318,10 @@ public sealed class P2pQuakeService
         }
 
         var code = codeEl.GetInt32();
+        if (code == 552 && root.TryGetProperty("cancelled", out var tsunamiCancelledEl) && tsunamiCancelledEl.ValueKind == JsonValueKind.True)
+        {
+            TsunamiCleared?.Invoke();
+        }
         var alert = code switch
         {
             551 => ParseEarthquakeInfo(root),

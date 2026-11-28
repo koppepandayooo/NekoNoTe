@@ -180,9 +180,58 @@ public sealed class WolfxEewService
         var type = root.TryGetProperty("type", out var typeEl) ? typeEl.GetString() : null;
         if (type == "jma_eew")
         {
-            alert = ParseEew(root, DateTimeOffset.Now);
+            var now = DateTimeOffset.Now;
+            // オーバーレイのライブ表示には、通知するかどうかに関係なく、全部の報を渡す
+            if (ParseLive(root, now) is { } live) LiveUpdated?.Invoke(live);
+            alert = ParseEew(root, now);
         }
         return type;
+    }
+
+    /// <summary>緊急地震速報の報が届くたびに呼ばれる(続報・最終報・取消を含む。訓練と古い報は除く)</summary>
+    public event Action<EewLive>? LiveUpdated;
+
+    /// <summary>1 報を «今の内容» に変換する。訓練・古い報・ID のない報は null</summary>
+    internal static EewLive? ParseLive(JsonElement root, DateTimeOffset now)
+    {
+        if (GetBool(root, "isTraining")) return null;
+        var eventId = root.TryGetProperty("EventID", out var idEl) ? idEl.ToString() : null;
+        if (string.IsNullOrEmpty(eventId)) return null;
+        var announced = TryParseJstTime(GetString(root, "AnnouncedTime")) ?? now;
+        if (now - announced > StaleLimit) return null;
+
+        var areas = new List<EewLiveArea>();
+        if (root.TryGetProperty("WarnArea", out var areasEl) && areasEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var area in areasEl.EnumerateArray())
+            {
+                var name = GetString(area, "Chiiki") ?? "";
+                var scale = IntensityScale.GetValueOrDefault(GetString(area, "Shindo1") ?? "", -1);
+                if (name.Length > 0 && scale >= 0)
+                    areas.Add(new EewLiveArea(name, scale, FormatScale(scale), GetString(area, "Type") == "警報"));
+            }
+        }
+
+        var maxScale = IntensityScale.GetValueOrDefault(GetString(root, "MaxIntensity") ?? "", -1);
+        return new EewLive
+        {
+            EventId = eventId,
+            Serial = root.TryGetProperty("Serial", out var serialEl) && serialEl.ValueKind == JsonValueKind.Number ? serialEl.GetInt32() : 0,
+            IsWarning = GetBool(root, "isWarn"),
+            IsFinal = GetBool(root, "isFinal"),
+            IsCancelled = GetBool(root, "isCancel"),
+            IsAssumption = GetBool(root, "isAssumption"),
+            MaxIntChange = root.TryGetProperty("MaxIntChange", out var change) && change.ValueKind == JsonValueKind.Object ? GetString(change, "String") : null,
+            MaxIntChangeReason = root.TryGetProperty("MaxIntChange", out var change2) && change2.ValueKind == JsonValueKind.Object ? GetString(change2, "Reason") : null,
+            Hypocenter = GetString(root, "Hypocenter") is { Length: > 0 } h ? h : "不明",
+            Magnitude = GetPositiveDouble(root, "Magnitude") ?? GetPositiveDouble(root, "Magunitude"),
+            Depth = GetPositiveDouble(root, "Depth"),
+            MaxScale = maxScale,
+            MaxScaleLabel = maxScale >= 0 ? FormatScale(maxScale) : "不明",
+            AnnouncedAt = announced,
+            OriginTime = TryParseJstTime(GetString(root, "OriginTime")),
+            Areas = areas.OrderByDescending(a => a.Scale).ToList(),
+        };
     }
 
     /// <summary>緊急地震速報 1 報を通知用に変換する。通知しない報は null</summary>

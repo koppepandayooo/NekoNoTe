@@ -30,9 +30,25 @@ public sealed class AppSettings
     public string NotificationCorner { get; set; } = "TopRight";
     public int NotificationDurationSeconds { get; set; } = 7;
     public string NotificationSound { get; set; } = "Chime";
+    /// <summary>緊急地震速報(予報・警報)と津波の音。ほかの通知は NotificationSound</summary>
+    public string EewSound { get; set; } = "Quake";
     public string? BackgroundImagePath { get; set; }
     public double BackgroundBlur { get; set; } = 30;
     public double BackgroundDim { get; set; } = 80;
+    /// <summary>使う機能(Features の Key)。null = まだ選んでいない(全部使う。次に画面を出す時に聞く)</summary>
+    public List<string>? EnabledFeatures { get; set; }
+    /// <summary>通知を出さない(ゲーム中など)。音も鳴らさず、地震タブにも切り替えない。地震の一覧には記録する</summary>
+    public bool Silent { get; set; }
+    /// <summary>通知を出さない間も、緊急地震速報(警報)だけは出す</summary>
+    public bool SilentAllowEewWarning { get; set; }
+    /// <summary>通知の読み上げ(Off / Zundamon / Windows)</summary>
+    public string VoiceMode { get; set; } = "Off";
+    /// <summary>PC の声の時に使う声の名前(null なら Windows の既定)</summary>
+    public string? WindowsVoiceName { get; set; }
+    /// <summary>オーバーレイ(ゲーム中も画面の手前に出す小さな表示)</summary>
+    public OverlayConfig? Overlay { get; set; }
+
+    public OverlayConfig GetOverlay() => Overlay ??= new OverlayConfig();
 
     private static AppSettings Load()
     {

@@ -41,6 +41,7 @@
                                 <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="15"/>
                                 <Button.ContextMenu>
                                     <ContextMenu x:Name="MoreMenu">
+                                        <MenuItem Header="ユーザー名:パスワードでまとめて追加…" Click="AddBulk_Click"/>
                                         <MenuItem Header="Cookie を貼り付けて追加…" Click="AddCookie_Click"/>
                                         <MenuItem Header="Roblox Account Manager から読み込む" Click="ImportRam_Click"/>
                                         <Separator/>

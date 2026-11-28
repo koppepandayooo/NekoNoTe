@@ -1,0 +1,153 @@
+<UserControl x:Class="NekoNoTe.Overlay.OverlayPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:behaviors="clr-namespace:NekoNoTe.Behaviors"
+             Background="Transparent">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Text="通知・オーバーレイ" FontSize="28" FontWeight="SemiBold"/>
+            <TextBlock Text="ゲーム中でも画面の手前に出る小さな表示と、通知の設定です · オーバーレイのクリックは下のゲームにそのまま通ります" Style="{StaticResource PageSubtitleStyle}"/>
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" behaviors:SmoothScrollBehavior.IsEnabled="True">
+            <Grid Margin="-7,0,-7,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 画面のどこに出るか -->
+                <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource GlassCardStyle}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <Button x:Name="EditButton" DockPanel.Dock="Right" Height="34" Padding="14,0" Style="{StaticResource AccentButtonStyle}" Click="Edit_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon x:Name="EditIcon" Symbol="ArrowMove24" FontSize="14"/>
+                                    <TextBlock x:Name="EditText" Text="位置を編集" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Desktop24" FontSize="16"/></Border>
+                                <TextBlock Text="画面のどこに出るか" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock x:Name="MonitorText" Style="{StaticResource NoteTextStyle}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="EditHintText" DockPanel.Dock="Bottom" Style="{StaticResource NoteTextStyle}" Margin="0,10,0,0"
+                                   Text="«位置を編集» を押すと、画面に出ている部品をマウスでつかんで動かせます。終わったら «完了» を押してください。"/>
+                        <!-- 画面の見取り図(16:9)。部品の位置が分かる -->
+                        <Viewbox Stretch="Uniform" MaxHeight="230">
+                            <Border Width="640" Height="360" CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource BorderBrush2}" ClipToBounds="True">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#33203040" Offset="0"/>
+                                        <GradientStop Color="#33101018" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Canvas x:Name="PreviewCanvas" Width="640" Height="360">
+                                    <TextBlock Canvas.Left="250" Canvas.Top="168" Text="ゲームの画面" FontSize="20" Foreground="#33FFFFFF"/>
+                                    <Border x:Name="PreviewNotify" Width="150" Height="50" CornerRadius="8" Background="#E626262F" BorderBrush="#99FF5C5C" BorderThickness="1.5">
+                                        <TextBlock Text="通知(出た時だけ)" FontSize="14" Foreground="#FF5C5C" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border x:Name="PreviewPerf" Width="118" Height="92" CornerRadius="8" Background="#E626262F" BorderBrush="#9960CDFF" BorderThickness="1.5">
+                                        <TextBlock Text="パフォーマンス" FontSize="14" Foreground="#60CDFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border x:Name="PreviewClock" Width="96" Height="56" CornerRadius="8" Background="#E626262F" BorderBrush="#99B9A4FF" BorderThickness="1.5">
+                                        <TextBlock Text="時計" FontSize="14" Foreground="#B9A4FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Canvas>
+                            </Border>
+                        </Viewbox>
+                    </DockPanel>
+                </Border>
+
+                <!-- 全体の見た目 -->
+                <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource GlassCardStyle}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Color24" FontSize="16"/></Border>
+                            <TextBlock Text="見た目(全部に共通)" Style="{StaticResource CardTitleStyle}"/>
+                        </StackPanel>
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Style="{StaticResource SliderValueStyle}"/>
+                            <TextBlock Text="濃さ" Style="{StaticResource FieldLabelStyle}" Margin="0"/>
+                        </DockPanel>
+                        <Slider x:Name="OpacitySlider" Minimum="40" Maximum="100" TickFrequency="5" IsMoveToPointEnabled="True" ValueChanged="Appearance_Changed"/>
+                        <DockPanel Margin="0,10,0,4">
+                            <TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Style="{StaticResource SliderValueStyle}"/>
+                            <TextBlock Text="大きさ" Style="{StaticResource FieldLabelStyle}" Margin="0"/>
+                        </DockPanel>
+                        <Slider x:Name="ScaleSlider" Minimum="80" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Appearance_Changed"/>
+                        <TextBlock Style="{StaticResource NoteTextStyle}" Margin="0,14,0,0"
+                                   Text="濃さと大きさは、オーバーレイの部品全部に効きます。通知の見た目は変わりません。"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- パフォーマンス -->
+                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource GlassCardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <ui:ToggleSwitch x:Name="PerfToggle" DockPanel.Dock="Right" Click="Widget_Changed"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource IconChipStyle}" Background="#2E60CDFF"><ui:SymbolIcon Symbol="Gauge24" FontSize="16" Foreground="#60CDFF"/></Border>
+                                <TextBlock Text="パフォーマンス" Style="{StaticResource CardTitleStyle}"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="PerfPositionText" Style="{StaticResource NoteTextStyle}"/>
+                        <TextBlock Text="出す項目" Style="{StaticResource FieldLabelStyle}" Margin="0,12,0,6"/>
+                        <WrapPanel x:Name="PerfItems"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 時計 -->
+                <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource GlassCardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <ui:ToggleSwitch x:Name="ClockToggle" DockPanel.Dock="Right" Click="Widget_Changed"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource IconChipStyle}" Background="#2EB9A4FF"><ui:SymbolIcon Symbol="Clock24" FontSize="16" Foreground="#B9A4FF"/></Border>
+                                <TextBlock Text="時計" Style="{StaticResource CardTitleStyle}"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="ClockPositionText" Style="{StaticResource NoteTextStyle}"/>
+                        <WrapPanel Margin="0,12,0,0">
+                            <CheckBox x:Name="ClockSecondsCheck" Content="秒も出す" Margin="0,0,18,0" Click="Widget_Changed"/>
+                            <CheckBox x:Name="ClockDateCheck" Content="日付も出す" Click="Widget_Changed"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 地震のオーバーレイ -->
+                <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource GlassCardStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Height="34" Padding="14,0" Click="Sample_Click"
+                                    ToolTip="オンにしている地震のオーバーレイを、見本の内容で 20 秒出します(予報 → 警報とカウントダウン → 最終報)">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Play24" FontSize="14"/>
+                                    <TextBlock Text="見本を出す(20 秒)" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource IconChipStyle}" Background="#2EFF7A6B"><ui:SymbolIcon Symbol="Pulse24" FontSize="16" Foreground="#FF7A6B"/></Border>
+                                <TextBlock Text="地震" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="必要な時だけ出るものが中心です。位置は上の «位置を編集» で動かせます" Style="{StaticResource NoteTextStyle}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <UniformGrid x:Name="QuakeList" Columns="2"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 通知の設定(中身は SettingsPanel が持っているカードを、起動した時にここへ移す) -->
+                <StackPanel x:Name="NotificationHost" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"/>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

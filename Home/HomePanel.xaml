@@ -18,15 +18,11 @@
         </Grid>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" behaviors:SmoothScrollBehavior.IsEnabled="True">
-            <Grid Margin="-7,0,-7,8" VerticalAlignment="Top">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+            <!-- 使わない機能のカードは隠して、残りで横いっぱいに並べる -->
+            <UniformGrid x:Name="CardGrid" Rows="1" Margin="-7,0,-7,8" VerticalAlignment="Top">
 
                 <!-- 直近の地震 -->
-                <Border Grid.Column="0" Style="{StaticResource GlassCardStyle}">
+                <Border x:Name="RecentQuakeCard" Style="{StaticResource GlassCardStyle}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
                             <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Pulse24" FontSize="16"/></Border>
@@ -45,7 +41,7 @@
                 </Border>
 
                 <!-- 緊急地震速報 -->
-                <Border Grid.Column="1" Style="{StaticResource GlassCardStyle}">
+                <Border x:Name="EewCard" Style="{StaticResource GlassCardStyle}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
                             <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Alert24" FontSize="16"/></Border>
@@ -63,7 +59,7 @@
                 </Border>
 
                 <!-- Roblox -->
-                <Border Grid.Column="2" Style="{StaticResource GlassCardStyle}">
+                <Border x:Name="RobloxCard" Style="{StaticResource GlassCardStyle}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
                             <Border Style="{StaticResource IconChipStyle}"><ui:SymbolIcon Symbol="Cube24" FontSize="16"/></Border>
@@ -76,7 +72,7 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
-            </Grid>
+            </UniformGrid>
         </ScrollViewer>
     </DockPanel>
 </UserControl>
