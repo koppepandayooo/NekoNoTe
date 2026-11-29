@@ -65,6 +65,8 @@ public sealed partial class OverlayManager
         public required Func<UIElement> Build { get; init; }
         /// <summary>オンの時に、今出すべきか(いつも出す部品は true)</summary>
         public required Func<bool> ShouldShow { get; init; }
+        /// <summary>地震の部品(«使う機能» で地震をオフにしたら、作らない・出さない)</summary>
+        public bool Quake { get; init; }
         public OverlayWidgetWindow? Window;
         /// <summary>最後に置いた時の位置・大きさ・画面(同じなら置き直さない)</summary>
         public (double H, double V, double Scale, string Screen) Placed;
@@ -91,7 +93,12 @@ public sealed partial class OverlayManager
     /// <summary>どれか 1 つでも出す設定になっているか(サイドバーの印用)</summary>
     /// <summary>パフォーマンスの部品を出す設定か(出さないなら、画面を見ていない間は使用率を測らなくてよい)</summary>
     public bool PerformanceEnabled => _config?.GetOverlay() is { } o && o.Performance.Enabled;
-    public bool AnyEnabled =>_config?.GetOverlay() is { } o && _widgets.Any(w => w.Config(o).Enabled);
+    public bool AnyEnabled =>_config?.GetOverlay() is { } o && _widgets.Any(w => IsOn(w, o));
+
+    private static bool QuakeFeatureOn => Features.IsOn(Features.Earthquake);
+
+    /// <summary>その部品を出す設定か(地震の部品は、地震の機能がオンの時だけ)</summary>
+    private static bool IsOn(Widget w, OverlayConfig o) => w.Config(o).Enabled && (!w.Quake || QuakeFeatureOn);
 
     public event Action? Changed;
 
@@ -101,11 +108,11 @@ public sealed partial class OverlayManager
         {
             new() { Key = "perf", Label = "パフォーマンス", Icon = Symbol.Gauge24, Accent = PerfAccent, Width = 210, Config = o => o.Performance, Build = BuildPerformance, ShouldShow = () => true },
             new() { Key = "clock", Label = "時計", Icon = Symbol.Clock24, Accent = ClockAccent, Width = 170, Config = o => o.Clock, Build = BuildClock, ShouldShow = () => true },
-            new() { Key = "latest", Label = "直近の地震", Icon = Symbol.Pulse24, Accent = QuakeAccent, Width = double.NaN, MinWidth = 250, MaxWidth = 460, Config = o => o.LatestQuake, Build = BuildLatest, ShouldShow = () => LatestQuake() is not null },
-            new() { Key = "eew", Label = "緊急地震速報", Icon = Symbol.Alert24, Accent = QuakeAccent, Width = 300, Config = o => o.Eew, Build = BuildEew, ShouldShow = EewVisible },
-            new() { Key = "tsunami", Label = "津波", Icon = Symbol.Water24, Accent = TsunamiAccent, Width = 300, Config = o => o.Tsunami, Build = BuildTsunami, ShouldShow = () => _tsunami is not null },
-            new() { Key = "map", Label = "震度分布", Icon = Symbol.Map24, Accent = QuakeAccent, Width = 300, Config = o => o.QuakeMap, Build = BuildMap, ShouldShow = MapVisible },
-            new() { Key = "status", Label = "地震情報の受信", Icon = Symbol.PlugDisconnected24, Accent = QuakeAccent, Width = 300, Config = o => o.QuakeStatus, Build = BuildStatus, ShouldShow = StatusVisible },
+            new() { Key = "latest", Quake = true, Label = "直近の地震", Icon = Symbol.Pulse24, Accent = QuakeAccent, Width = double.NaN, MinWidth = 250, MaxWidth = 460, Config = o => o.LatestQuake, Build = BuildLatest, ShouldShow = () => LatestQuake() is not null },
+            new() { Key = "eew", Quake = true, Label = "緊急地震速報", Icon = Symbol.Alert24, Accent = QuakeAccent, Width = 300, Config = o => o.Eew, Build = BuildEew, ShouldShow = EewVisible },
+            new() { Key = "tsunami", Quake = true, Label = "津波", Icon = Symbol.Water24, Accent = TsunamiAccent, Width = 300, Config = o => o.Tsunami, Build = BuildTsunami, ShouldShow = () => _tsunami is not null },
+            new() { Key = "map", Quake = true, Label = "震度分布", Icon = Symbol.Map24, Accent = QuakeAccent, Width = 300, Config = o => o.QuakeMap, Build = BuildMap, ShouldShow = MapVisible },
+            new() { Key = "status", Quake = true, Label = "地震情報の受信", Icon = Symbol.PlugDisconnected24, Accent = QuakeAccent, Width = 300, Config = o => o.QuakeStatus, Build = BuildStatus, ShouldShow = StatusVisible },
         };
         _tick.Tick += (_, _) => Refresh();
     }
@@ -141,7 +148,7 @@ public sealed partial class OverlayManager
         var items = string.Join(",", o.PerformanceItems);
         foreach (var w in _widgets)
         {
-            var enabled = w.Config(o).Enabled;
+            var enabled = IsOn(w, o);
             // パフォーマンスは、出す項目が変わったら作り直す
             if (!enabled || (w.Key == "perf" && items != _perfItemsBuilt)) Close(w);
             if (enabled && w.Window is null)
@@ -152,6 +159,9 @@ public sealed partial class OverlayManager
                 if (w.Key == "perf") _perfItemsBuilt = items;
             }
         }
+
+        // 地震の機能をオフにした時は、届いていた速報・津波・地図も忘れる(あとでオンにした時に古いものを出さない)
+        if (!QuakeFeatureOn) ForgetQuake();
 
         // 時間で変わる物(カウントダウン・消す時刻)があるので、何か出す設定の間だけ細かく見る
         if (AnyEnabled) _tick.Start(); else _tick.Stop();

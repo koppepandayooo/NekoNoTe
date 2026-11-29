@@ -164,6 +164,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         LanShareNavButton.Visibility = V(lan);
         ToolSectionText.Visibility = V(recorder || lan);
         HomePanel.ApplyFeatures(quake, roblox);
+        OverlayPanel.ApplyFeatures(quake);
+        NekoNoTe.Overlay.OverlayManager.Instance.Apply();   // 地震の部品を出す・消す
 
         // 開いているタブを隠したら、ホームに戻る
         var active = Pages.FirstOrDefault(p => ReferenceEquals(p.Panel, _activePanel)).Button;

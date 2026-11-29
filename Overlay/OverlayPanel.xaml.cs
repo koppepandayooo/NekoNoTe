@@ -22,6 +22,7 @@ public partial class OverlayPanel : System.Windows.Controls.UserControl
         ("津波の帯", "津波注意報・警報が出ている間、解除されるまで出し続けます", o => o.Tsunami),
         ("受信が切れた時の印", "地震情報を 15 秒以上受信できていない時だけ出ます", o => o.QuakeStatus),
     };
+    private bool _quakeOn = true;
     private readonly List<(Wpf.Ui.Controls.ToggleSwitch Toggle, System.Windows.Controls.TextBlock Position, Border Chip, Func<OverlayConfig, OverlayWidgetConfig> Config)> _quakeRows = new();
 
     private bool _loading = true;
@@ -115,6 +116,7 @@ public partial class OverlayPanel : System.Windows.Controls.UserControl
             PreviewCanvas.Children.Add(chip);
             _quakeRows.Add((toggle, position, chip, config));
         }
+        if (!_quakeOn) foreach (var row in _quakeRows) row.Chip.Visibility = Visibility.Collapsed;
     }
 
     private void Sample_Click(object sender, RoutedEventArgs e)
@@ -165,6 +167,19 @@ public partial class OverlayPanel : System.Windows.Controls.UserControl
         PerfPositionText.Text = Describe(o.Performance);
         ClockPositionText.Text = Describe(o.Clock);
         foreach (var row in _quakeRows) row.Position.Text = Describe(row.Config(o));
+    }
+
+    /// <summary>
+    /// «使う機能» に合わせる。地震の機能がオフなら、地震のカード・通知の設定・見取り図の地震と通知の印を隠す
+    /// (通知は地震のものしかないので、通知の設定も一緒に隠す)
+    /// </summary>
+    public void ApplyFeatures(bool quake)
+    {
+        _quakeOn = quake;
+        var v = quake ? Visibility.Visible : Visibility.Collapsed;
+        QuakeCard.Visibility = NotificationHost.Visibility = PreviewNotify.Visibility = v;
+        foreach (var row in _quakeRows) row.Chip.Visibility = v;
+        QuakeOffText.Visibility = quake ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>見取り図の中の印を、今の位置に合わせて動かす(オフの部品は薄くする)</summary>

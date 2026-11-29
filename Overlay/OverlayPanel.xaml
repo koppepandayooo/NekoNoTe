@@ -125,7 +125,7 @@
                 </Border>
 
                 <!-- 地震のオーバーレイ -->
-                <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource GlassCardStyle}">
+                <Border x:Name="QuakeCard" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource GlassCardStyle}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,12">
                             <Button DockPanel.Dock="Right" Height="34" Padding="14,0" Click="Sample_Click"
@@ -147,6 +147,11 @@
 
                 <!-- 通知の設定(中身は SettingsPanel が持っているカードを、起動した時にここへ移す) -->
                 <StackPanel x:Name="NotificationHost" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"/>
+
+                <!-- 地震の機能がオフの時だけ -->
+                <TextBlock x:Name="QuakeOffText" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Visibility="Collapsed"
+                           Style="{StaticResource NoteTextStyle}" Margin="9,4,9,12" TextWrapping="Wrap"
+                           Text="«地震・緊急地震速報» の機能がオフなので、地震のオーバーレイと通知の設定は出していません(裏でも動いていません)。«設定» の «使う機能» でオンにできます。"/>
             </Grid>
         </ScrollViewer>
     </DockPanel>

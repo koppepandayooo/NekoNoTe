@@ -200,6 +200,13 @@ public sealed partial class OverlayManager
     // ---------- 出すかどうか ----------
 
     private bool EewVisible() => _eew is not null && DateTime.Now < _eewHideAt;
+    private void ForgetQuake()
+    {
+        _eew = null;
+        _mapAlert = null;
+        _tsunami = null;
+    }
+
     private bool MapVisible() => _mapAlert is not null && DateTime.Now < _mapUntil;
     private bool StatusVisible() => !_quakeConnected && _disconnectedAt is { } since && DateTime.Now - since > DisconnectedGrace;
 
