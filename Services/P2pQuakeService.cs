@@ -584,7 +584,6 @@ public sealed class P2pQuakeService
         var maxScale = -1;
         var areaNames = new List<string>();
         var points = new List<EarthquakeIntensityPoint>();
-        DateTimeOffset? earliestArrival = null;
         DateTimeOffset? matchedAreaArrival = null;
         if (root.TryGetProperty("areas", out var areasEl))
         {
@@ -609,11 +608,7 @@ public sealed class P2pQuakeService
                 if (area.TryGetProperty("arrivalTime", out var arrivalEl))
                 {
                     var arrival = ParseJstTime(arrivalEl.GetString());
-                    if (earliestArrival is null || arrival < earliestArrival)
-                    {
-                        earliestArrival = arrival;
-                    }
-                    // 設定中の監視地域(例:「東京都」)に対応するエリア(例:pref「東京」)の到達時刻を優先的に使う。
+                    // 設定中の監視地域(例:「東京都」)に対応するエリア(例:pref「東京」)の到達時刻だけを使う。
                     if (matchedAreaArrival is null && pref.Length > 0 && !string.IsNullOrEmpty(_config.AreaName) &&
                         _config.AreaName.StartsWith(pref, StringComparison.Ordinal))
                     {
@@ -623,11 +618,9 @@ public sealed class P2pQuakeService
             }
         }
 
-        var arrivalTime = matchedAreaArrival ?? earliestArrival;
-        if (arrivalTime is null && eq.TryGetProperty("arrivalTime", out var eqArrivalEl))
-        {
-            arrivalTime = ParseJstTime(eqArrivalEl.GetString());
-        }
+        // 住んでいる都道府県の地域に気象庁が出した主要動の到達予測時刻だけを使う。
+        // ほかの地域の時刻や earthquake.arrivalTime(地震の発現時刻)は、自分の地域の到達時刻ではないので使わない
+        var arrivalTime = matchedAreaArrival;
 
         var reportedAt = issue.TryGetProperty("time", out var timeEl)
             ? ParseJstTime(timeEl.GetString())

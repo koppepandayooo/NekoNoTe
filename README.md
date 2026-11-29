@@ -28,7 +28,7 @@
 
 - 地震情報の一覧、震度分布の地図、詳細、統計
 - 緊急地震速報の通知(警報に加えて、Wolfx Project から予報も受け取ります。設定でオフにできます)
-- 緊急地震速報の通知に、強い揺れが来るまでのカウントダウン(推定)
+- 緊急地震速報(警報)の通知に、住んでいる都道府県の地域に主要動が届くまでのカウントダウン(気象庁が発表した到達予測時刻。発表がない時は出しません)
 - 通知する最小震度を選べます。«通知しない» にすると、緊急地震速報の警報だけ通知します
 - 通知の読み上げ: 通知音のあとに、通知の内容を声で読み上げます(設定の «通知» で選びます。最初はオフ)
   - ずんだもん: 前もって作った VOICEVOX:ずんだもん の声をつないで読み上げます(VOICEVOX を入れる必要はありません)。一覧にない震源の名前は飛ばします
@@ -36,7 +36,9 @@
 
 同じネットワークに複数の PC がある時は、自動で 1 台だけが受信して他の PC に配ります(P2P地震情報への接続は IP アドレスごとに 2 つまでのため)。初回の起動で Windows のファイアウォールの確認が出たら、プライベート ネットワークを許可してください。
 
-遅れたり届かないことがあります。防災の判断はこのアプリだけに頼らず、スマートフォンの緊急速報もオンにしておいてください。
+地震・津波の情報の発表元は気象庁です。P2P地震情報と Wolfx Project を通して受け取り、震度や到達予測時刻も気象庁の発表をそのまま表示しています(このアプリが独自に揺れや到達時刻を予想することはしていません)。
+
+遅れたり、間違っていたり、届かないことがあります。公式の警報や避難の情報の代わりにはなりません。防災の判断はこのアプリだけに頼らず、スマートフォンの緊急速報もオンにしておいてください。
 
 ### 録音
 
@@ -101,7 +103,7 @@ ISCC.exe /DAppVersion=0.3.2 installer\NekoNoTe.iss
 
 ## 注意
 
-Roblox Corporation とは関係のない非公式のツールです。複数のアカウントや多重起動の使い方によっては Roblox の規約で問題になることがあるので、自己責任で使ってください。
+Roblox Corporation とは関係のない非公式のツールです。複数のアカウントや多重起動の使い方によっては [Roblox の利用規約](https://en.help.roblox.com/hc/en-us/articles/115004647846-Roblox-Terms-of-Use) で問題になることがあるので、自己責任で使ってください。チートやエクスプロイトの機能はありません。アカウントの売買・共有には使わないでください(規約で禁止されています)。
 
 ## ライセンス
 
@@ -111,8 +113,9 @@ Roblox Corporation とは関係のない非公式のツールです。複数の�
 
 データの出典:
 
-- 地震情報: [P2P地震情報](https://www.p2pquake.net/)
-- 緊急地震速報(予報を含む): [Wolfx Project](https://wolfx.jp/)(非公式のサービスです)
+- 地震・津波の情報の発表元: 気象庁
+- 地震情報・津波予報・緊急地震速報(警報): [P2P地震情報](https://www.p2pquake.net/)
+- 緊急地震速報(予報を含む): [Wolfx Project](https://wolfx.jp/)(非公式のサービスです。[利用規約](https://wolfx.jp/legal/terms)。受け取ったデータはこの PC で表示するだけで、ほかへ配りません)
 - 地図: 「[国土数値情報(行政区域データ)](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2024.html)」(国土交通省、CC BY 4.0)を加工して作成
 
 読み上げの音声:
@@ -126,4 +129,6 @@ Roblox Corporation とは関係のない非公式のツールです。複数の�
 
 - [WPF-UI](https://github.com/lepoco/wpfui)(MIT)
 - [NAudio](https://github.com/naudio/NAudio)(MIT)
+- [System.Diagnostics.PerformanceCounter](https://github.com/dotnet/runtime)(MIT)
+- [System.Security.Cryptography.ProtectedData](https://github.com/dotnet/runtime)(MIT)
 - [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)

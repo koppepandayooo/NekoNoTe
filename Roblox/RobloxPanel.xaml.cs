@@ -43,6 +43,8 @@ public sealed class RobloxSettings
 public partial class RobloxPanel : System.Windows.Controls.UserControl
 {
     private readonly RobloxSettings _settings = RobloxSettings.Load();
+    private static readonly Dictionary<string, BitmapImage> Headshots = new();
+    private readonly System.Windows.Threading.DispatcherTimer _messageTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private bool _loading = true;
 
     public RobloxPanel()
@@ -60,6 +62,7 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
         });
         UpdatePlaceInfo();
         RobloxAccounts.Changed += () => Dispatcher.BeginInvoke(Render);
+        _messageTimer.Tick += (_, _) => { _messageTimer.Stop(); MessageBar.Visibility = Visibility.Collapsed; };
         Loaded += async (_, _) => { Render(); await RefreshNamesAsync(); await LoadHeadshotsAsync(); };
     }
 
@@ -83,6 +86,16 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
         foreach (var a in items) AccountList.Children.Add(Row(a));
     }
 
+    private static BitmapImage Headshot(string url)
+    {
+        if (!Headshots.TryGetValue(url, out var image))
+        {
+            if (Headshots.Count > 200) Headshots.Clear();
+            Headshots[url] = image = new BitmapImage(new Uri(url));
+        }
+        return image;
+    }
+
     private FrameworkElement Row(RobloxAccount a)
     {
         var avatar = new Border
@@ -90,7 +103,7 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
             Width = 46, Height = 46, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 12, 0),
             Background = new SolidColorBrush(WpfColor.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)), ClipToBounds = true,
             Child = a.HeadshotUrl != null
-                ? new WpfImage { Source = new BitmapImage(new Uri(a.HeadshotUrl)), Stretch = System.Windows.Media.Stretch.UniformToFill }
+                ? new WpfImage { Source = Headshot(a.HeadshotUrl), Stretch = System.Windows.Media.Stretch.UniformToFill }
                 : new SymbolIcon { Symbol = SymbolRegular.Person24, FontSize = 20 },
         };
 
@@ -436,13 +449,12 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
     {
         var place = RobloxApi.ParsePlaceId(PlaceBox.Text);
         if (PlaceBox.Text.Trim() != "" && place == 0) { ShowMessage("ゲームの URL かプレイス ID を読み取れませんでした。", bad: true); return; }
-        if (RobloxMultiInstance.RobloxRunning() && !RobloxMultiInstance.Enabled)
-            ShowMessage("Roblox がもう起動しています。多重起動がオフなので、前の Roblox は閉じられます。");
+        var closesOld = RobloxMultiInstance.RobloxRunning() && !RobloxMultiInstance.Enabled;
         button.IsEnabled = false;
         try
         {
             await RobloxApi.LaunchAsync(a, place, JobBox.Text);
-            ShowMessage($"«{a.Name}» で起動しています…");
+            ShowMessage($"«{a.Name}» で起動しています…" + (closesOld ? "(多重起動がオフなので、前の Roblox は閉じられます)" : ""));
         }
         catch (Exception ex) { ShowMessage(ex.Message, bad: true); }
         finally { button.IsEnabled = true; }
@@ -499,6 +511,8 @@ public partial class RobloxPanel : System.Windows.Controls.UserControl
         MessageBar.Background = new SolidColorBrush(bad ? WpfColor.FromArgb(0x26, 0xFF, 0x8A, 0x5C) : WpfColor.FromArgb(0x1F, 0x60, 0xCD, 0xFF));
         MessageBar.BorderBrush = new SolidColorBrush(bad ? WpfColor.FromArgb(0x40, 0xFF, 0x8A, 0x5C) : WpfColor.FromArgb(0x33, 0x60, 0xCD, 0xFF));
         MessageBar.Visibility = Visibility.Visible;
+        _messageTimer.Stop();
+        if (!bad) _messageTimer.Start();
     }
 
     private void CloseMessage_Click(object sender, RoutedEventArgs e) => MessageBar.Visibility = Visibility.Collapsed;
