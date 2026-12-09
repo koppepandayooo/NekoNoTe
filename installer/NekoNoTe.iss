@@ -1,6 +1,7 @@
 ; NekoNoTe のインストーラー(Inno Setup 6)
 ; ビルド: ISCC.exe /DAppVersion=0.2.0 installer\NekoNoTe.iss
-; 先に dotnet publish NekoNoTe.csproj -c Release -o dist を実行しておく
+; 先に dist を消してから dotnet publish NekoNoTe.csproj -c Release -o dist を実行しておく
+; (exe 1 つではなく、exe と DLL などが並んだフォルダ。dist の中身を全部入れる)
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -37,11 +38,14 @@ Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "desktopicon"; Description: "デスクトップにショートカットを作る"
 
 [Files]
-Source: "..\dist\NekoNoTe.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\Resources\Sounds\*.wav"; DestDir: "{app}\Resources\Sounds"; Flags: ignoreversion
-Source: "..\dist\Resources\Voice\zundamon\*.mp3"; DestDir: "{app}\Resources\Voice\zundamon"; Flags: ignoreversion
-Source: "..\dist\Resources\Voice\README.txt"; DestDir: "{app}\Resources\Voice"; Flags: ignoreversion
+
+[InstallDelete]
+; 前の版の DLL などが残らないように、入れる前に消す(設定は %APPDATA% にあるので消えない)
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.json"
+Type: filesandordirs; Name: "{app}\runtimes"
 
 [Icons]
 Name: "{group}\NekoNoTe"; Filename: "{app}\NekoNoTe.exe"

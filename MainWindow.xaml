@@ -10,6 +10,7 @@
         xmlns:settings="clr-namespace:NekoNoTe.Settings"
         xmlns:lanshare="clr-namespace:NekoNoTe.LanShare"
         xmlns:recorder="clr-namespace:NekoNoTe.Recorder"
+        xmlns:converter="clr-namespace:NekoNoTe.Converter"
         xmlns:overlay="clr-namespace:NekoNoTe.Overlay"
         Title="NekoNoTe"
         Width="1536" Height="864"
@@ -133,6 +134,19 @@
                                     </Border>
                                 </Grid>
                             </ToggleButton>
+                            <ToggleButton x:Name="ConvertNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
+                                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon Symbol="ArrowSwap24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="ファイル変換" FontSize="13.5" VerticalAlignment="Center"/>
+                                    <Border x:Name="ConvertNavActivity" Grid.Column="2" HorizontalAlignment="Right" CornerRadius="8" Padding="7,1"
+                                            Background="#2660CDFF" VerticalAlignment="Center" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="6" Height="6" Fill="#60CDFF" VerticalAlignment="Center"/>
+                                            <TextBlock Text="変換中" FontSize="10" Foreground="#60CDFF" Margin="5,0,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </ToggleButton>
                             <ToggleButton x:Name="LanShareNavButton" Style="{StaticResource NavButtonStyle}" Click="NavButton_Click">
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <ui:SymbolIcon Symbol="Share24" FontSize="18" HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -159,6 +173,7 @@
                     <roblox:RobloxPanel x:Name="RobloxPanel" Visibility="Collapsed"/>
                     <lanshare:LanSharePanel x:Name="LanSharePanel" Visibility="Collapsed"/>
                     <recorder:RecorderPanel x:Name="RecorderPanel" Visibility="Collapsed"/>
+                    <converter:ConvertPanel x:Name="ConvertPanel" Visibility="Collapsed"/>
                     <updates:UpdatePanel x:Name="UpdatePanel" Visibility="Collapsed"/>
                     <overlay:OverlayPanel x:Name="OverlayPanel" Visibility="Collapsed"/>
                     <settings:SettingsPanel x:Name="SettingsPanel" Visibility="Collapsed"/>

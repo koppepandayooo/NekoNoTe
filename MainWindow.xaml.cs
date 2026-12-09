@@ -17,6 +17,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             (EarthquakeNavButton, EarthquakePanel),
             (RobloxNavButton, RobloxPanel),
             (RecorderNavButton, RecorderPanel),
+            (ConvertNavButton, ConvertPanel),
             (LanShareNavButton, LanSharePanel),
             (UpdateNavButton, UpdatePanel),
             (OverlayNavButton, OverlayPanel),
@@ -56,6 +57,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             RecorderNavDot.Fill = RecorderNavText.Foreground = new System.Windows.Media.SolidColorBrush(color);
             RecorderNavText.Text = text;
         });
+        ConvertPanel.BusyChanged += busy => Dispatcher.BeginInvoke(() =>
+            ConvertNavActivity.Visibility = busy ? Visibility.Visible : Visibility.Collapsed);
+
         // 通知の設定は «通知・オーバーレイ» のタブに置く(カードの中身と処理は SettingsPanel のまま)
         // 地震のカードも一緒に(どの震度から通知するか・受信のしかた)
         foreach (var card in new FrameworkElement[] { SettingsPanel.NotificationCard, SettingsPanel.QuakeSettingsCard })
@@ -158,11 +162,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var roblox = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Roblox);
         var recorder = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Recorder);
         var lan = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.LanShare);
+        var convert = NekoNoTe.Settings.Features.IsOn(NekoNoTe.Settings.Features.Convert);
         EarthquakeNavButton.Visibility = DisasterSectionText.Visibility = V(quake);
         RobloxNavButton.Visibility = GameSectionText.Visibility = V(roblox);
         RecorderNavButton.Visibility = V(recorder);
         LanShareNavButton.Visibility = V(lan);
-        ToolSectionText.Visibility = V(recorder || lan);
+        ConvertNavButton.Visibility = V(convert);
+        ToolSectionText.Visibility = V(recorder || lan || convert);
         HomePanel.ApplyFeatures(quake, roblox);
         OverlayPanel.ApplyFeatures(quake);
         NekoNoTe.Overlay.OverlayManager.Instance.Apply();   // 地震の部品を出す・消す

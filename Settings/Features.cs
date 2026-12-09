@@ -20,6 +20,7 @@ public static class Features
     public const string Roblox = "Roblox";
     public const string Recorder = "Recorder";
     public const string LanShare = "LanShare";
+    public const string Convert = "Convert";
 
     public sealed record Info(string Key, string Name, string Description, Wpf.Ui.Controls.SymbolRegular Icon);
 
@@ -29,7 +30,27 @@ public static class Features
         new(Roblox, "Roblox", "Roblox のアカウントを切り替えて起動します。多重起動もできます", Wpf.Ui.Controls.SymbolRegular.Cube24),
         new(Recorder, "録音", "ゲームの音や通話を録って、切り抜いて保存します。キーで直前の数秒も保存できます", Wpf.Ui.Controls.SymbolRegular.Record24),
         new(LanShare, "LAN 共有", "同じネットワークの PC とファイルを送り合います", Wpf.Ui.Controls.SymbolRegular.Share24),
+        new(Convert, "ファイル変換", "動画・音声・画像の形式を変えます(動画から音だけ取り出す、なども)。ffmpeg を使います", Wpf.Ui.Controls.SymbolRegular.ArrowSwap24),
     };
+
+    /// <summary>あとから足した機能。もう使う機能を選んだ人にも、一度だけオンにして見せる(裏で何もしない機能だけ)</summary>
+    private static readonly string[] AddedLater = { Convert };
+
+    /// <summary>起動した時に呼ぶ。前の版で使う機能を選んだ人に、あとから足した機能をオンにする</summary>
+    public static void ShowAddedFeatures()
+    {
+        var s = AppSettings.Current;
+        if (s.EnabledFeatures is not { } list) return;
+        var seen = s.SeenFeatures ??= new List<string>();
+        var added = AddedLater.Where(k => !seen.Contains(k)).ToList();
+        if (added.Count == 0) return;
+        foreach (var k in added)
+        {
+            seen.Add(k);
+            if (!list.Contains(k)) list.Add(k);
+        }
+        s.Save();
+    }
 
     /// <summary>その機能を使うか(まだ選んでいない時は全部使う)</summary>
     public static bool IsOn(string key) => AppSettings.Current.EnabledFeatures is not { } list || list.Contains(key);

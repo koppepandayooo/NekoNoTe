@@ -97,6 +97,7 @@ Cookie はアカウントそのものと同じ価値があるので、他の人�
 .NET 8 SDK と Inno Setup 6 が必要です。
 
 ```
+Remove-Item dist -Recurse -ErrorAction SilentlyContinue
 dotnet publish NekoNoTe.csproj -c Release -o dist
 ISCC.exe /DAppVersion=0.3.2 installer\NekoNoTe.iss
 ```

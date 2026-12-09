@@ -37,6 +37,8 @@ public sealed class AppSettings
     public double BackgroundDim { get; set; } = 80;
     /// <summary>使う機能(Features の Key)。null = まだ選んでいない(全部使う。次に画面を出す時に聞く)</summary>
     public List<string>? EnabledFeatures { get; set; }
+    /// <summary>あとから足した機能のうち、もう一度オンにして見せた物(Features.ShowAddedFeatures)</summary>
+    public List<string>? SeenFeatures { get; set; }
     /// <summary>通知を出さない(ゲーム中など)。音も鳴らさず、地震タブにも切り替えない。地震の一覧には記録する</summary>
     public bool Silent { get; set; }
     /// <summary>通知を出さない間も、緊急地震速報(警報)だけは出す</summary>

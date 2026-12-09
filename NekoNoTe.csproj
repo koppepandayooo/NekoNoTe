@@ -11,12 +11,11 @@
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
     <AssemblyName>NekoNoTe</AssemblyName>
     <RootNamespace>NekoNoTe</RootNamespace>
-    <Version>0.4.2</Version>
+    <Version>0.5.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- 1 つの exe にはまとめず、exe と DLL をフォルダに並べる(インストーラーで入れるので、まとめる意味がない。起動も速い) -->
+    <SatelliteResourceLanguages>ja;en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />

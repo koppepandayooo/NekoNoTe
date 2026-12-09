@@ -52,6 +52,7 @@ public partial class App : System.Windows.Application
             new FeaturePickerWindow().ShowDialog();
         }
 
+        Features.ShowAddedFeatures();
         if (Features.IsOn(Features.Roblox)) RobloxPanel.ApplyStartupSettings();
         if (Features.IsOn(Features.LanShare)) NekoNoTe.LanShare.LanSharePanel.ApplyStartupSettings();
 
@@ -222,6 +223,7 @@ public partial class App : System.Windows.Application
         _quake?.Stop();
         _wolfx?.Stop();
         NekoNoTe.Recorder.RecorderService.Instance?.Dispose();   // 録音中のファイルを閉じて、キーフックを外す
+        NekoNoTe.Converter.FfmpegConverter.KillRunning();   // 変換中の ffmpeg を止める
         OverlayManager.Instance.CloseAll();
         if (_tray != null)
         {
