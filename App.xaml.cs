@@ -43,16 +43,15 @@ public partial class App : System.Windows.Application
         }
         NekoNoTe.Behaviors.Motion.Init();
 
-        // 初めての起動(か、この機能ができる前から使っていた)なら、使う機能を選んでもらう。
+        // 初めての起動(か、この機能ができる前から使っていた)か、アップデートしたあとなら、使う機能を選んでもらう。
         // Windows の起動時に裏で立ち上がった時は聞かない(次に画面を出した時に聞く)
         var background = e.Args.Contains(BackgroundArgument);
-        if (Features.NotChosenYet && !background)
+        if (Features.ShouldAsk && !background)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             new FeaturePickerWindow().ShowDialog();
         }
 
-        Features.ShowAddedFeatures();
         if (Features.IsOn(Features.Roblox)) RobloxPanel.ApplyStartupSettings();
         if (Features.IsOn(Features.LanShare)) NekoNoTe.LanShare.LanSharePanel.ApplyStartupSettings();
 
@@ -204,13 +203,19 @@ public partial class App : System.Windows.Application
         if (_silentItem != null) _silentItem.Checked = silent;
     }
 
+    private bool _pickingFeatures;
+
     private void ShowMainWindow()
     {
-        // Windows の起動時に裏で立ち上がって、まだ使う機能を選んでいなければ、ここで聞く
-        if (Features.NotChosenYet)
+        if (_pickingFeatures) return;   // 使う機能の窓を出している間に、またトレイから開かれた
+        // Windows の起動時に裏で立ち上がって、まだ使う機能を選んでいない(かアップデートしたあと)なら、ここで聞く
+        if (Features.ShouldAsk)
         {
-            new FeaturePickerWindow().ShowDialog();
+            _pickingFeatures = true;
+            try { new FeaturePickerWindow().ShowDialog(); }
+            finally { _pickingFeatures = false; }
             ApplyFeatures();
+            _mainWindow.SettingsPanel.BuildFeatureList();   // 設定のスイッチも、選んだ内容に合わせる
         }
         _mainWindow.Show();
         if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;

@@ -193,7 +193,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     }
 
     /// <summary>使う機能のスイッチ(初めての起動で選んだ物を、ここで変えられる)</summary>
-    private void BuildFeatureList()
+    internal void BuildFeatureList()
     {
         FeatureList.Children.Clear();
         foreach (var f in Features.All)
