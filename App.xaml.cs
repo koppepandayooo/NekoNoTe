@@ -43,7 +43,7 @@ public partial class App : System.Windows.Application
         }
         NekoNoTe.Behaviors.Motion.Init();
 
-        // 初めての起動(か、この機能ができる前から使っていた)か、アップデートしたあとなら、使う機能を選んでもらう。
+        // 初めての起動(か、この機能ができる前から使っていた)か、アップデートで機能が増えたあとなら、使う機能を選んでもらう。
         // Windows の起動時に裏で立ち上がった時は聞かない(次に画面を出した時に聞く)
         var background = e.Args.Contains(BackgroundArgument);
         if (Features.ShouldAsk && !background)
@@ -73,6 +73,7 @@ public partial class App : System.Windows.Application
         // 作業中に Windows の確認が出ないよう、受信を始める前に初回の確認を済ませる
         _quake = new P2pQuakeService(AppSettings.Current);
         _quake.AlertReceived += alert => Dispatcher.Invoke(() => HandleNewAlert(alert, notify: true));
+        _quake.EewRevised += alert => Dispatcher.Invoke(() => ReviseEew(alert));
         _quake.StatusChanged += (connected, text) => Dispatcher.Invoke(() =>
         {
             _mainWindow.SetQuakeStatus(connected, text);
@@ -81,6 +82,7 @@ public partial class App : System.Windows.Application
         _quake.TsunamiCleared += () => Dispatcher.Invoke(() => OverlayManager.Instance.ClearTsunami());
         _wolfx = new WolfxEewService(AppSettings.Current);
         _wolfx.AlertReceived += alert => Dispatcher.Invoke(() => HandleNewAlert(alert, notify: true));
+        _wolfx.EewRevised += alert => Dispatcher.Invoke(() => ReviseEew(alert));
         // 続報をすべて、オーバーレイのライブ表示に渡す
         _wolfx.LiveUpdated += live => Dispatcher.Invoke(() => OverlayManager.Instance.OnEewLive(live));
         if (Features.IsOn(Features.Earthquake))
@@ -208,7 +210,7 @@ public partial class App : System.Windows.Application
     private void ShowMainWindow()
     {
         if (_pickingFeatures) return;   // 使う機能の窓を出している間に、またトレイから開かれた
-        // Windows の起動時に裏で立ち上がって、まだ使う機能を選んでいない(かアップデートしたあと)なら、ここで聞く
+        // Windows の起動時に裏で立ち上がって、まだ使う機能を選んでいない(かアップデートで機能が増えた)なら、ここで聞く
         if (Features.ShouldAsk)
         {
             _pickingFeatures = true;
@@ -275,21 +277,27 @@ public partial class App : System.Windows.Application
         _mainWindow.ShowTestAlert(alert);
     }
 
+    /// <summary>
+    /// もう一覧にある緊急地震速報を、続報(2 報目以降)や別の受信元の報の内容にする。通知や音は出し直さない。
+    /// P2P地震情報の方にだけある主要動の到達時刻は、表示中のポップアップとオーバーレイにも足す
+    /// </summary>
+    private void ReviseEew(AlertInfo alert)
+    {
+        var revised = _history.Update(alert.Id, a => a.RevisedBy(alert));
+        if (revised is not { } r || r.Old.Detail?.ArrivalTime is not null || alert.Detail?.ArrivalTime is not { } arrival) return;
+        _notifications.UpdateArrival(alert.Id, arrival);
+        OverlayManager.Instance.OnEewAlert(alert);
+    }
+
     private void HandleNewAlert(AlertInfo alert, bool notify)
     {
         if (!_stateStore.IsNew(alert.Id))
         {
-            // 同じ緊急地震速報が Wolfx と P2P地震情報の両方から届く。先に Wolfx の報を出していたら、
-            // P2P地震情報の方にだけある主要動の到達時刻を足す
-            if (alert.Kind == AlertKind.EewWarning && alert.Detail?.ArrivalTime is { } arrival)
+            // 同じ緊急地震速報が Wolfx と P2P地震情報の両方から届く。先に出した方を、新しい内容にする
+            if (alert.Kind == AlertKind.EewWarning && alert.CancelsAlertId is null)
             {
-                var merged = _history.Update(alert.Id, a => a.Detail?.ArrivalTime is null ? a.WithArrivalTime(arrival) : null);
-                if (merged is { } m)
-                {
-                    _mainWindow.ReplaceAlertSelection(m.Old, m.New);
-                    _notifications.UpdateArrival(alert.Id, arrival);   // 表示中のポップアップにもカウントダウンを足す
-                }
-                OverlayManager.Instance.OnEewAlert(alert);   // オーバーレイのライブ表示にも到達予想を足す
+                ReviseEew(alert);
+                if (alert.Detail?.ArrivalTime is not null) OverlayManager.Instance.OnEewAlert(alert);   // オーバーレイのライブ表示にも到達予想を足す
             }
             return;
         }

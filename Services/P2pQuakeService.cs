@@ -308,6 +308,9 @@ public sealed class P2pQuakeService
         }
     }
 
+    /// <summary>もう通知した緊急地震速報(警報)の続報。通知はせず、地震の一覧を新しい内容にするのに使う</summary>
+    public event Action<AlertInfo>? EewRevised;
+
     private void ProcessMessage(Stream json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -334,6 +337,10 @@ public sealed class P2pQuakeService
         {
             DebugLog($"received code={code} -> {alert.Title}");
             AlertReceived?.Invoke(alert);
+        }
+        else if (code == 556 && ParseEewWarning(root, revision: true) is { } revised)
+        {
+            EewRevised?.Invoke(revised);
         }
     }
 
@@ -531,7 +538,8 @@ public sealed class P2pQuakeService
         };
     }
 
-    private AlertInfo? ParseEewWarning(JsonElement root)
+    /// <param name="revision">true なら、もう通知した地震の続報として変換する</param>
+    private AlertInfo? ParseEewWarning(JsonElement root, bool revision = false)
     {
         var cancelled = root.TryGetProperty("cancelled", out var cancelledEl) && cancelledEl.GetBoolean();
         if (cancelled)
@@ -563,7 +571,7 @@ public sealed class P2pQuakeService
 
         // 同じ地震(eventId)について、震度の続報が来るたびに通知すると洪水になるため
         // 最初の一報のみ通知する。テスト配信は通知しない。
-        if (isTest || !_notifiedEewEventIds.Add(eventId))
+        if (isTest || (!revision && !_notifiedEewEventIds.Add(eventId)))
         {
             return null;
         }

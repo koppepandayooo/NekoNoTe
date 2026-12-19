@@ -39,6 +39,7 @@ public partial class EarthquakePanel : System.Windows.Controls.UserControl
         _earthquakeView.SortDescriptions.Add(new SortDescription(nameof(AlertInfo.ReportedAt), ListSortDirection.Descending));
         _earthquakeView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(AlertInfo.LocalReportDate)));
         EarthquakeList.ItemsSource = _earthquakeView;
+        KeepSelectionOnReplace(history);
         history.Items.CollectionChanged += (_, _) =>
         {
             UpdateEmptyEarthquakeVisibility();
@@ -50,9 +51,17 @@ public partial class EarthquakePanel : System.Windows.Controls.UserControl
 
     public void SelectAlert(AlertInfo alert) => EarthquakeList.SelectedItem = alert;
 
-    public void ReplaceSelection(AlertInfo oldAlert, AlertInfo newAlert)
+    /// <summary>選んでいる地震が続報などで置き換わる時、新しい方を選び直す(そのままだと別の地震の詳細に移ってしまう)</summary>
+    private void KeepSelectionOnReplace(AlertHistoryStore history)
     {
-        if (ReferenceEquals(EarthquakeList.SelectedItem, oldAlert)) EarthquakeList.SelectedItem = newAlert;
+        var follow = false;
+        history.Replacing += old => follow |= ReferenceEquals(EarthquakeList.SelectedItem, old);
+        history.Stored += stored =>
+        {
+            if (!follow) return;
+            follow = false;
+            EarthquakeList.SelectedItem = stored;
+        };
     }
 
     /// <summary>履歴に入れず、詳細だけにテストのデータを出す</summary>
@@ -214,7 +223,7 @@ public partial class EarthquakePanel : System.Windows.Controls.UserControl
         }
 
         DetailTitleText.Text = alert.EarthquakeSummaryLabel;
-        DetailTimeText.Text = alert.ReportedAt.ToLocalTime().ToString("yyyy/MM/dd(ddd) HH:mm:ss");
+        DetailTimeText.Text = alert.ReportedTimeLabel;
         DetailHypocenterText.Text = detail.HypocenterName ?? "不明";
         DetailDepthText.Text = detail.Depth is { } depth ? $"{depth:0}km" : "不明";
         DetailMagnitudeText.Text = detail.Magnitude is { } mag ? $"M{mag:0.0}" : "不明";

@@ -31,6 +31,20 @@ public sealed class EarthquakeDetail
 
     /// <summary>緊急地震速報で推定される、監視対象地域への主要動到達予測時刻。取得できない場合はnull。</summary>
     public DateTimeOffset? ArrivalTime { get; init; }
+
+    /// <summary>地域の震度と到達時刻だけを差し替えた複製(null ならそのまま)</summary>
+    public EarthquakeDetail Copy(IReadOnlyList<EarthquakeIntensityPoint>? points = null, DateTimeOffset? arrivalTime = null) => new()
+    {
+        HypocenterName = HypocenterName,
+        Depth = Depth,
+        Magnitude = Magnitude,
+        Latitude = Latitude,
+        Longitude = Longitude,
+        DomesticTsunami = DomesticTsunami,
+        Points = points ?? Points,
+        OriginTime = OriginTime,
+        ArrivalTime = arrivalTime ?? ArrivalTime,
+    };
 }
 
 public sealed class AlertInfo
@@ -40,6 +54,13 @@ public sealed class AlertInfo
     public required string Title { get; init; }
     public required string Body { get; init; }
     public required DateTimeOffset ReportedAt { get; init; }
+    /// <summary>緊急地震速報の続報で中身を新しくした時、その報の発表時刻。続報を反映していなければ null</summary>
+    public DateTimeOffset? RevisedAt { get; init; }
+    /// <summary>詳細に出す時刻。続報を反映していれば、その時刻も添える</summary>
+    [JsonIgnore]
+    public string ReportedTimeLabel =>
+        ReportedAt.ToLocalTime().ToString("yyyy/MM/dd(ddd) HH:mm:ss")
+        + (RevisedAt is { } r && r > ReportedAt ? $"({r.ToLocalTime():HH:mm:ss} の続報を反映)" : "");
     [JsonIgnore]
     public DateTime LocalReportDate => ReportedAt.LocalDateTime.Date;
     [JsonIgnore]
@@ -101,44 +122,50 @@ public sealed class AlertInfo
     [JsonIgnore]
     public string? CancelsAlertId { get; init; }
 
-    /// <summary>主要動の到達予測時刻だけを差し替えた複製を返す(Wolfx の報に P2P地震情報の到達時刻を足す時に使う)。</summary>
-    public AlertInfo WithArrivalTime(DateTimeOffset arrivalTime) => new()
+    private AlertInfo Copy(string? title = null, string? body = null, EarthquakeDetail? detail = null,
+        bool? isCritical = null, bool? isCancelled = null, DateTimeOffset? revisedAt = null) => new()
     {
         Id = Id,
         Kind = Kind,
-        Title = Title,
-        Body = Body,
+        Title = title ?? Title,
+        Body = body ?? Body,
         ReportedAt = ReportedAt,
-        Detail = new EarthquakeDetail
-        {
-            HypocenterName = Detail?.HypocenterName,
-            Depth = Detail?.Depth,
-            Magnitude = Detail?.Magnitude,
-            Latitude = Detail?.Latitude,
-            Longitude = Detail?.Longitude,
-            DomesticTsunami = Detail?.DomesticTsunami,
-            Points = Detail?.Points ?? Array.Empty<EarthquakeIntensityPoint>(),
-            OriginTime = Detail?.OriginTime,
-            ArrivalTime = arrivalTime,
-        },
-        IsCritical = IsCritical,
+        RevisedAt = revisedAt ?? RevisedAt,
+        Detail = detail ?? Detail,
+        IsCritical = isCritical ?? IsCritical,
         ShouldNotify = ShouldNotify,
         AreaCode = AreaCode,
-        IsCancelled = IsCancelled,
+        IsCancelled = isCancelled ?? IsCancelled,
     };
 
+    /// <summary>主要動の到達予測時刻だけを差し替えた複製を返す(Wolfx の報に P2P地震情報の到達時刻を足す時に使う)。</summary>
+    public AlertInfo WithArrivalTime(DateTimeOffset arrivalTime) =>
+        Copy(detail: (Detail ?? new EarthquakeDetail()).Copy(arrivalTime: arrivalTime));
+
     /// <summary>取消済みとして、タイトルに「【取消】」を付けた複製を返す。</summary>
-    public AlertInfo AsCancelled() => new()
+    public AlertInfo AsCancelled() => Copy(title: $"【取消】{Title}", isCritical: false, isCancelled: true);
+
+    /// <summary>
+    /// 緊急地震速報の続報(2 報目以降)の中身に更新した複製を返す。変えることがなければ null。
+    /// Wolfx と P2P地震情報では報の番号の付け方が違うことがあるので、発表時刻で比べて、古い報では戻さない。
+    /// 最初に届いた時刻(ReportedAt)と、続報に入っていない到達時刻・地域は残す
+    /// </summary>
+    public AlertInfo? RevisedBy(AlertInfo next)
     {
-        Id = Id,
-        Kind = Kind,
-        Title = $"【取消】{Title}",
-        Body = Body,
-        ReportedAt = ReportedAt,
-        Detail = Detail,
-        IsCritical = false,
-        ShouldNotify = ShouldNotify,
-        AreaCode = AreaCode,
-        IsCancelled = true,
-    };
+        if (IsCancelled || next.Detail is null) return null;
+        if (next.ReportedAt < (RevisedAt ?? ReportedAt))
+            return Detail?.ArrivalTime is null && next.Detail.ArrivalTime is { } late ? WithArrivalTime(late) : null;
+        return Copy(next.Title, next.Body,
+            next.Detail.Copy(next.Detail.Points.Count > 0 ? null : Detail?.Points, next.Detail.ArrivalTime ?? Detail?.ArrivalTime),
+            next.IsCritical, revisedAt: next.ReportedAt);
+    }
+
+    /// <summary>
+    /// 同じ地震の前の地震情報から、震度を引き継いだ複製を返す。震度速報のあとに届く «震源に関する情報» には
+    /// 震度が入っていないので、そのまま置き換えると «最大震度不明» に戻ってしまう
+    /// </summary>
+    public AlertInfo WithIntensityFrom(AlertInfo previous) =>
+        Detail is { Points.Count: 0 } && previous.Detail is { Points.Count: > 0 } old
+            ? Copy(title: previous.Title, detail: Detail.Copy(old.Points), isCritical: previous.IsCritical)
+            : this;
 }

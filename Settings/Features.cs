@@ -34,8 +34,8 @@ public static class Features
         new(Convert, "ファイル変換", "動画・音声・画像の形式を変えます(動画から音だけ取り出す、なども)。ffmpeg を使います", Wpf.Ui.Controls.SymbolRegular.ArrowSwap24),
     };
 
-    /// <summary>0.5.0 で足した機能。KnownFeatures が無い頃(0.5.0 まで)の設定を読む時だけ使う</summary>
-    private static readonly string[] AddedIn050 = { Convert };
+    /// <summary>使う機能の窓を初めて作った時(0.4.0)からある機能。KnownFeatures が無い設定(0.5.0 まで)を読む時だけ使う。足さないこと</summary>
+    private static readonly string[] FirstFeatures = { Earthquake, Roblox, Recorder, LanShare };
 
     public static string CurrentVersion => NekoNoTe.Updates.UpdateService.CurrentVersion.ToString(3);
 
@@ -47,17 +47,14 @@ public static class Features
         if (s.EnabledFeatures is null) return new();
         // 0.5.0 までの設定: 前からある機能と、0.5.0 で一度オンにして見せた物(SeenFeatures)
         var seen = s.SeenFeatures ?? new();
-        return All.Select(f => f.Key).Where(k => !AddedIn050.Contains(k) || seen.Contains(k)).ToList();
+        return FirstFeatures.Concat(seen).ToList();
     }
 
-    /// <summary>使う機能を選んだあとで、アップデートした(前に起動した時とバージョンが違う)</summary>
-    public static bool Updated => !NotChosenYet && AppSettings.Current.LastRunVersion != CurrentVersion;
-
-    /// <summary>使う機能の窓を出す(初めての起動か、アップデートしたあと)</summary>
-    public static bool ShouldAsk => NotChosenYet || Updated;
+    /// <summary>使う機能の窓を出す(初めての起動か、アップデートで機能が増えたあと)</summary>
+    public static bool ShouldAsk => NotChosenYet || Added().Count > 0;
 
     /// <summary>アップデートで増えた機能(まだ使う機能の窓で見せていない物)。初めての起動では無し</summary>
-    public static List<string> AddedSinceLastRun()
+    public static List<string> Added()
     {
         if (NotChosenYet) return new();
         var known = Known();
@@ -89,16 +86,16 @@ public static class Features
     }
 }
 
-/// <summary>使う機能を選んでもらう窓。初めて起動した時と、アップデートしたあと(増えた機能に «NEW» を付ける)に出す</summary>
+/// <summary>使う機能を選んでもらう窓。初めて起動した時と、アップデートで機能が増えたあと(増えた機能に «NEW» を付ける)に出す</summary>
 public sealed class FeaturePickerWindow : Window
 {
     private readonly List<(Features.Info Info, CheckBox Check)> _checks = new();
-    private readonly List<string> _added = Features.AddedSinceLastRun();
+    private readonly List<string> _added = Features.Added();
     private bool _saved;
 
     public FeaturePickerWindow()
     {
-        var updated = Features.Updated;
+        var updated = _added.Count > 0;
         Title = updated ? "NekoNoTe をアップデートしました" : "NekoNoTe へようこそ";
         Width = 560;
         SizeToContent = SizeToContent.Height;
@@ -114,7 +111,7 @@ public sealed class FeaturePickerWindow : Window
             FontSize = 20, FontWeight = FontWeights.SemiBold,
         });
         var lead = updated
-            ? (_added.Count > 0 ? "«NEW» が付いているのが、今回増えた機能です。" : "") + "使う機能を確かめてください。"
+            ? "«NEW» が付いているのが、今回増えた機能です。使う機能を確かめてください。"
             : "";
         root.Children.Add(new TextBlock
         {
@@ -168,7 +165,6 @@ public sealed class FeaturePickerWindow : Window
         var on = _checks.Where(c => c.Check.IsChecked == true).Select(c => c.Info.Key).ToList();
         s.EnabledFeatures = on;
         s.KnownFeatures = Features.All.Select(f => f.Key).ToList();
-        s.LastRunVersion = Features.CurrentVersion;
         s.Save();
     }
 }

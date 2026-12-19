@@ -29,6 +29,7 @@ public sealed class AppSettings
     public string? MonitorDeviceName { get; set; }
     public string NotificationCorner { get; set; } = "TopRight";
     public int NotificationDurationSeconds { get; set; } = 7;
+    /// <summary>通知音。用意してある音の名前か、自分で選んだファイル(«file:パス»。NotificationSoundPlayer.FileKey)</summary>
     public string NotificationSound { get; set; } = "Chime";
     /// <summary>緊急地震速報(予報・警報)と津波の音。ほかの通知は NotificationSound</summary>
     public string EewSound { get; set; } = "Quake";
@@ -39,9 +40,7 @@ public sealed class AppSettings
     public List<string>? EnabledFeatures { get; set; }
     /// <summary>0.5.0 で、あとから足した機能を一度オンにして見せた物。0.5.0 までの設定を読む時だけ使う(今は KnownFeatures)</summary>
     public List<string>? SeenFeatures { get; set; }
-    /// <summary>前に起動した時のバージョン。違えばアップデートしたので、使う機能の窓をもう一度出す</summary>
-    public string? LastRunVersion { get; set; }
-    /// <summary>使う機能の窓で見せたことのある機能。ここに無い機能はアップデートで増えた物(«NEW» を付ける)</summary>
+    /// <summary>使う機能の窓で見せたことのある機能。ここに無い機能はアップデートで増えた物なので、窓をもう一度出して «NEW» を付ける</summary>
     public List<string>? KnownFeatures { get; set; }
     /// <summary>通知を出さない(ゲーム中など)。音も鳴らさず、地震タブにも切り替えない。地震の一覧には記録する</summary>
     public bool Silent { get; set; }

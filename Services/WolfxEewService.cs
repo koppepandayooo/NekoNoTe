@@ -152,7 +152,7 @@ public sealed class WolfxEewService
             var text = Encoding.UTF8.GetString(messageStream.GetBuffer(), 0, (int)messageStream.Length);
             try
             {
-                if (ProcessMessage(text, out var alert) is "heartbeat")
+                if (ProcessMessage(text, out var alert, out var revised) is "heartbeat")
                 {
                     // ハートビートには ping で応える(ドキュメントの推奨)
                     await ws.SendAsync(Encoding.ASCII.GetBytes("ping"), WebSocketMessageType.Text, true, ct);
@@ -162,6 +162,7 @@ public sealed class WolfxEewService
                     DebugLog($"received -> {alert.Title}");
                     AlertReceived?.Invoke(alert);
                 }
+                if (revised is not null) EewRevised?.Invoke(revised);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not WebSocketException)
             {
@@ -172,9 +173,9 @@ public sealed class WolfxEewService
     }
 
     /// <summary>メッセージを読む。戻り値は type(heartbeat / jma_eew / pong など)</summary>
-    private string? ProcessMessage(string json, out AlertInfo? alert)
+    private string? ProcessMessage(string json, out AlertInfo? alert, out AlertInfo? revised)
     {
-        alert = null;
+        alert = revised = null;
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var type = root.TryGetProperty("type", out var typeEl) ? typeEl.GetString() : null;
@@ -184,6 +185,7 @@ public sealed class WolfxEewService
             // オーバーレイのライブ表示には、通知するかどうかに関係なく、全部の報を渡す
             if (ParseLive(root, now) is { } live) LiveUpdated?.Invoke(live);
             alert = ParseEew(root, now);
+            if (alert is null) revised = ParseEew(root, now, revision: true);
         }
         return type;
     }
@@ -234,8 +236,12 @@ public sealed class WolfxEewService
         };
     }
 
+    /// <summary>もう通知した緊急地震速報の続報(2 報目以降)。通知はせず、地震の一覧を新しい内容にするのに使う</summary>
+    public event Action<AlertInfo>? EewRevised;
+
     /// <summary>緊急地震速報 1 報を通知用に変換する。通知しない報は null</summary>
-    internal AlertInfo? ParseEew(JsonElement root, DateTimeOffset now)
+    /// <param name="revision">true なら、もう通知した地震の続報として変換する(まだ通知していない地震は null)</param>
+    internal AlertInfo? ParseEew(JsonElement root, DateTimeOffset now, bool revision = false)
     {
         if (GetBool(root, "isTraining")) return null;
 
@@ -247,7 +253,7 @@ public sealed class WolfxEewService
 
         if (GetBool(root, "isCancel"))
         {
-            if (!_notifiedCancel.Add(eventId)) return null;
+            if (revision || !_notifiedCancel.Add(eventId)) return null;
             // 予報だけ出ていた場合も、App 側で予報の方を取り消す
             return new AlertInfo
             {
@@ -264,7 +270,13 @@ public sealed class WolfxEewService
         var maxIntensityText = GetString(root, "MaxIntensity") ?? "";
         var maxScale = IntensityScale.GetValueOrDefault(maxIntensityText, -1);
 
-        if (isWarn)
+        if (revision)
+        {
+            // 一度警報になった地震は、そのあとの報も警報として扱う(一覧の項目も警報の方)
+            if (_notifiedWarning.Contains(eventId)) isWarn = true;
+            else if (isWarn || !_notifiedForecast.Contains(eventId)) return null;
+        }
+        else if (isWarn)
         {
             if (!_notifiedWarning.Add(eventId)) return null;
         }

@@ -16,6 +16,11 @@ public sealed class AlertHistoryStore
 
     public ObservableCollection<AlertInfo> Items { get; } = new();
 
+    /// <summary>項目が新しい内容に置き換わる直前(前の項目)。このあと必ず Stored が来る</summary>
+    public event Action<AlertInfo>? Replacing;
+    /// <summary>項目を入れた・置き換えた直後(新しい項目)。一覧で前の項目を選んでいたら、こちらを選び直すのに使う</summary>
+    public event Action<AlertInfo>? Stored;
+
     public AlertHistoryStore()
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NekoNoTe");
@@ -44,6 +49,9 @@ public sealed class AlertHistoryStore
             var existingIndex = Items.ToList().FindIndex(a => a.Kind == AlertKind.Earthquake && a.ReportedAt == alert.ReportedAt);
             if (existingIndex >= 0)
             {
+                var previous = Items[existingIndex];
+                alert = alert.WithIntensityFrom(previous);
+                Replacing?.Invoke(previous);
                 Items.RemoveAt(existingIndex);
             }
         }
@@ -54,6 +62,7 @@ public sealed class AlertHistoryStore
             Items.RemoveAt(Items.Count - 1);
         }
         SaveToDisk();
+        Stored?.Invoke(alert);
     }
 
     /// <summary>履歴にある指定Idの警報を取消済みに置き換える。見つからない・既に取消済みなら null。</summary>
@@ -66,8 +75,7 @@ public sealed class AlertHistoryStore
         }
 
         var cancelled = Items[index].AsCancelled();
-        Items[index] = cancelled;
-        SaveToDisk();
+        Replace(index, cancelled);
         return cancelled;
     }
 
@@ -78,9 +86,16 @@ public sealed class AlertHistoryStore
         if (index < 0) return null;
         var old = Items[index];
         if (update(old) is not { } updated) return null;
+        Replace(index, updated);
+        return (old, updated);
+    }
+
+    private void Replace(int index, AlertInfo updated)
+    {
+        Replacing?.Invoke(Items[index]);
         Items[index] = updated;
         SaveToDisk();
-        return (old, updated);
+        Stored?.Invoke(updated);
     }
 
     /// <summary>
@@ -103,17 +118,19 @@ public sealed class AlertHistoryStore
             // 震度速報(最初の地震情報)には震源がまだ入っていない。その時は時刻だけで同じ地震とみなす
             var placeUnknown = string.IsNullOrEmpty(quake.Detail?.HypocenterName) && quake.Detail?.Latitude is null;
             if (!sameName && !near && !placeUnknown) continue;
+            Replacing?.Invoke(f);   // このあと地震情報が入る
             Items.Remove(f);
             removed = true;
         }
         if (removed) SaveToDisk();
     }
 
-    /// <summary>指定Idの項目を消す</summary>
+    /// <summary>指定Idの項目を消す(予報を、このあと入れる警報に置き換える時に使う)</summary>
     public void Remove(string alertId)
     {
         var index = Items.ToList().FindIndex(a => a.Id == alertId);
         if (index < 0) return;
+        Replacing?.Invoke(Items[index]);
         Items.RemoveAt(index);
         SaveToDisk();
     }

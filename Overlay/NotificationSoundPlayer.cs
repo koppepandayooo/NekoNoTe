@@ -25,9 +25,40 @@ public static class NotificationSoundPlayer
         }
     }
 
-    /// <summary>重要度の高い通知向けに、同じ音を短い間隔を空けて複数回鳴らす。</summary>
-    public static void PlayRepeated(string soundKey, double volume, int repeatCount)
+    /// <summary>自分で選んだ音のファイルは «file:パス» の形で設定に入れる</summary>
+    private const string FilePrefix = "file:";
+
+    /// <summary>自分で選んだファイルは、長い曲でも鳴り続けないようにここで止める</summary>
+    private static readonly TimeSpan MaxFileLength = TimeSpan.FromSeconds(30);
+
+    /// <summary>今鳴らしている、自分で選んだファイル(同時に鳴らすのは 1 つだけ)</summary>
+    private static MediaPlayer? _filePlayer;
+
+    public static string FileKey(string path) => FilePrefix + path;
+
+    /// <summary>自分で選んだファイルならそのパス。用意してある音なら null</summary>
+    public static string? FilePath(string soundKey) =>
+        soundKey.StartsWith(FilePrefix, StringComparison.Ordinal) ? soundKey[FilePrefix.Length..] : null;
+
+    /// <summary>自分で選んだファイルが無くなっていたら、代わりの音にする(地震の通知が無音にならないように)</summary>
+    public static string OrFallback(string soundKey, string fallbackKey) =>
+        FilePath(soundKey) is { } path && !File.Exists(path) ? fallbackKey : soundKey;
+
+    /// <summary>鳴っている «自分で選んだファイル» を止める</summary>
+    public static void StopFile()
     {
+        if (_filePlayer is { } player) Cleanup(player);
+    }
+
+    /// <summary>重要度の高い通知向けに、同じ音を短い間隔を空けて複数回鳴らす。自分で選んだファイルは重なるので 1 回だけ</summary>
+    public static void PlayRepeated(string soundKey, double volume, int repeatCount, string? fallbackKey = null)
+    {
+        if (FilePath(soundKey) is not null)
+        {
+            Play(soundKey, volume, fallbackKey);
+            return;
+        }
+
         Play(soundKey, volume);
         var remaining = repeatCount - 1;
         if (remaining <= 0)
@@ -48,7 +79,8 @@ public static class NotificationSoundPlayer
         timer.Start();
     }
 
-    public static void Play(string soundKey, double volume)
+    /// <param name="fallbackKey">自分で選んだファイルを再生できなかった時に、代わりに鳴らす音</param>
+    public static void Play(string soundKey, double volume, string? fallbackKey = null)
     {
         var path = ResolvePath(soundKey);
         if (path is null)
@@ -63,8 +95,21 @@ public static class NotificationSoundPlayer
             return;
         }
 
+        var isFile = FilePath(soundKey) is not null;
+        if (isFile) StopFile();
         var player = new MediaPlayer { Volume = Math.Clamp(volume, 0.0, 1.0) };
         ActivePlayers.Add(player);
+        if (isFile)
+        {
+            _filePlayer = player;
+            var limit = new DispatcherTimer { Interval = MaxFileLength };
+            limit.Tick += (_, _) =>
+            {
+                limit.Stop();
+                if (ActivePlayers.Contains(player)) Cleanup(player);
+            };
+            limit.Start();
+        }
         player.MediaOpened += (_, _) => DebugLog($"MediaOpened: {path} (volume={player.Volume:0.00})");
         player.MediaEnded += (_, _) =>
         {
@@ -75,6 +120,7 @@ public static class NotificationSoundPlayer
         {
             DebugLog($"MediaFailed: {path} : {e.ErrorException?.GetType().Name}: {e.ErrorException?.Message}");
             Cleanup(player);
+            if (isFile && fallbackKey is not null) Play(fallbackKey, volume);
         };
 
         try
@@ -93,6 +139,7 @@ public static class NotificationSoundPlayer
     private static void Cleanup(MediaPlayer player)
     {
         ActivePlayers.Remove(player);
+        if (ReferenceEquals(_filePlayer, player)) _filePlayer = null;
         player.Close();
     }
 
@@ -102,10 +149,15 @@ public static class NotificationSoundPlayer
         try
         {
             if (ResolvePath(soundKey) is not { } path || !File.Exists(path)) return TimeSpan.Zero;
+            if (FilePath(soundKey) is not null)
+            {
+                using var media = new NAudio.Wave.MediaFoundationReader(path);
+                return media.TotalTime;
+            }
             using var reader = new NAudio.Wave.WaveFileReader(path);
             return reader.TotalTime;
         }
-        catch (Exception ex) when (ex is IOException or FormatException or InvalidDataException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)   // 壊れたファイルや、PC が読めない形式
         {
             return TimeSpan.Zero;
         }
@@ -113,6 +165,7 @@ public static class NotificationSoundPlayer
 
     private static string? ResolvePath(string soundKey)
     {
+        if (FilePath(soundKey) is { } custom) return custom;
         var fileName = soundKey switch
         {
             "Chime" => "chime.wav",

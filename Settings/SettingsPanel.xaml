@@ -65,9 +65,31 @@
                                     <Slider x:Name="DurationSlider" Minimum="3" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
                                             ValueChanged="Setting_ValueChanged" Margin="0,0,0,14"/>
                                     <TextBlock Text="通知音" Style="{StaticResource FieldLabelStyle}"/>
-                                    <ComboBox x:Name="SoundCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="SoundCombo_SelectionChanged"/>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="SoundCombo" DisplayMemberPath="Name" SelectionChanged="SoundCombo_SelectionChanged"/>
+                                        <Button x:Name="ChooseSoundButton" Grid.Column="2" Height="34" Padding="12,0" Click="ChooseSound_Click" ToolTip="好きな音のファイルを選びます(mp3・wav・m4a など。30 秒まで鳴らします)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="FolderOpen24" FontSize="14"/>
+                                                <TextBlock Text="ファイル" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
                                     <TextBlock Text="緊急地震速報・津波の音" Style="{StaticResource FieldLabelStyle}"/>
-                                    <ComboBox x:Name="EewSoundCombo" DisplayMemberPath="Name" Margin="0,0,0,14" SelectionChanged="SoundCombo_SelectionChanged"/>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="EewSoundCombo" DisplayMemberPath="Name" SelectionChanged="SoundCombo_SelectionChanged"/>
+                                        <Button x:Name="ChooseEewSoundButton" Grid.Column="2" Height="34" Padding="12,0" Click="ChooseSound_Click" ToolTip="好きな音のファイルを選びます(mp3・wav・m4a など。30 秒まで鳴らします)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="FolderOpen24" FontSize="14"/>
+                                                <TextBlock Text="ファイル" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
                                     <Grid Margin="0,0,0,4">
                                         <TextBlock Text="音量" Style="{StaticResource FieldLabelStyle}"/>
                                         <TextBlock Text="{Binding Source={x:Reference VolumeSlider}, Path=Value, StringFormat={}{0:0}%}" Style="{StaticResource SliderValueStyle}"/>

@@ -72,10 +72,8 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         CornerCombo.ItemsSource = Corners;
         CornerCombo.SelectedItem = Corners.FirstOrDefault(o => o.Key == S.NotificationCorner) ?? Corners[0];
         DurationSlider.Value = S.NotificationDurationSeconds;
-        SoundCombo.ItemsSource = Sounds;
-        SoundCombo.SelectedItem = Sounds.FirstOrDefault(o => o.Key == S.NotificationSound) ?? Sounds[1];
-        EewSoundCombo.ItemsSource = Sounds;
-        EewSoundCombo.SelectedItem = Sounds.FirstOrDefault(o => o.Key == S.EewSound) ?? Sounds.First(o => o.Key == "Quake");
+        SetSound(SoundCombo, S.NotificationSound, "Chime");
+        SetSound(EewSoundCombo, S.EewSound, "Quake");
         VolumeSlider.Value = S.NotificationVolume * 100;
 
         StartupToggle.IsChecked = StartupRegistration.IsEnabled;
@@ -171,7 +169,37 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     {
         ScheduleSave();
         // 選んだ音を鳴らしてみる(通知音・警報音のどちらでも)
-        if (_ready && sender is System.Windows.Controls.ComboBox { SelectedItem: OptionItem sound }) NotificationSoundPlayer.Play(sound.Key, VolumeSlider.Value / 100);
+        if (!_ready || sender is not System.Windows.Controls.ComboBox { SelectedItem: OptionItem sound }) return;
+        NotificationSoundPlayer.StopFile();   // 長いファイルを試している途中で、ほかの音を選んだ
+        NotificationSoundPlayer.Play(sound.Key, VolumeSlider.Value / 100);
+    }
+
+    /// <summary>音の一覧を入れて、key の音を選ぶ。自分で選んだファイルなら、一覧の最後に足す</summary>
+    private static void SetSound(System.Windows.Controls.ComboBox combo, string key, string defaultKey)
+    {
+        var items = Sounds.ToList();
+        if (NotificationSoundPlayer.FilePath(key) is { } path)
+            items.Add(new OptionItem($"{(File.Exists(path) ? "ファイル" : "見つかりません")}: {Path.GetFileName(path)}", key));
+        combo.ItemsSource = items;
+        combo.SelectedItem = items.FirstOrDefault(o => o.Key == key) ?? items.First(o => o.Key == defaultKey);
+    }
+
+    private void ChooseSound_Click(object sender, RoutedEventArgs e)
+    {
+        var eew = ReferenceEquals(sender, ChooseEewSoundButton);
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = eew ? "緊急地震速報・津波の音を選択" : "通知音を選択",
+            Filter = "音声ファイル|*.wav;*.mp3;*.m4a;*.aac;*.wma;*.flac|すべてのファイル|*.*",
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        var key = NotificationSoundPlayer.FileKey(dialog.FileName);
+        if (NotificationSoundPlayer.Length(key) <= TimeSpan.Zero)
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this)!, "このファイルは再生できません。mp3 や wav などの音声ファイルを選んでください。", "NekoNoTe");
+            return;
+        }
+        SetSound(eew ? EewSoundCombo : SoundCombo, key, eew ? "Quake" : "Chime");   // 選ぶと、鳴らして保存もする
     }
 
     private void Source_Changed(object sender, SelectionChangedEventArgs e)

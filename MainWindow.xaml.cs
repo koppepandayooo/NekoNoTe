@@ -214,10 +214,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (IsVisible) NavButton_Click(EarthquakeNavButton, new RoutedEventArgs());
     }
 
-    /// <summary>履歴の項目が置き換わった時、それを選んでいたら新しい方を選び直す(詳細・カウントダウンを更新する)</summary>
-    public void ReplaceAlertSelection(NekoNoTe.Models.AlertInfo oldAlert, NekoNoTe.Models.AlertInfo newAlert) =>
-        EarthquakePanel.ReplaceSelection(oldAlert, newAlert);
-
     private void NavButton_Click(object sender, RoutedEventArgs e)
     {
         var clicked = (ToggleButton)sender;

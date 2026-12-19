@@ -84,8 +84,10 @@ public sealed class NotificationManager
 
         // 緊急地震速報(予報・警報)と津波は、ほかの通知と別の «警報級» の音(取り消しはいつもの音)
         var isEew = alert.Kind is AlertKind.EewWarning or AlertKind.Tsunami && !alert.IsCancelled && alert.CancelsAlertId is null;
-        var sound = isEew && _eewSoundProvider is not null ? _eewSoundProvider() : _soundProvider();
-        NotificationSoundPlayer.PlayRepeated(sound, _volumeProvider(), repeatCount);
+        var useEewSound = isEew && _eewSoundProvider is not null;
+        var fallback = useEewSound ? "Quake" : "Chime";   // 自分で選んだファイルが無い・鳴らせない時の音
+        var sound = NotificationSoundPlayer.OrFallback(useEewSound ? _eewSoundProvider!() : _soundProvider(), fallback);
+        NotificationSoundPlayer.PlayRepeated(sound, _volumeProvider(), repeatCount, fallback);
         // 通知音のあとに読み上げる(音の余韻の終わりは待たない。長い音でも 2 秒まで)
         var length = NotificationSoundPlayer.Length(sound);
         voice.SpeakFor(alert, length <= TimeSpan.Zero ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Clamp(length.TotalMilliseconds - 400, 300, 2000)));
