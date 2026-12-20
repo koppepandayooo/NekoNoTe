@@ -77,7 +77,7 @@
 
 ### 設定
 
-起動、背景画像、使う機能など。通知(表示先と位置、表示時間、通知音、緊急地震速報・津波の音(どちらも好きな音のファイルを選べます)、読み上げ、テスト)と地震の設定は «通知・オーバーレイ» のタブにあります。
+起動、背景画像、使う機能など。通知(表示先と位置、表示時間、通知音、緊急地震速報・津波の音(どちらも好きな音のファイルを選べます。ogg や、mp4 などの動画の音も使えます)、読み上げ、テスト)と地震の設定は «通知・オーバーレイ» のタブにあります。
 
 - **使う機能**: 初めて起動した時に、使う機能(地震・Roblox・録音・LAN 共有・ファイル変換)を選べます。アップデートで機能が増えた時も、もう一度選べます。選ばなかった機能はサイドバーに出さず、裏でも動かしません。あとから設定の «使う機能» で変えられます
 - **通知を出さない(ゲーム中など)**: 地震の通知も音も出さず、地震タブにも切り替えません(地震の一覧には記録します)。タスクトレイのメニューからも切り替えられます。«緊急地震速報(警報)だけは出す» も選べます
@@ -137,6 +137,7 @@ Roblox Corporation とは関係のない非公式のツールです。複数の�
 
 - [WPF-UI](https://github.com/lepoco/wpfui)(MIT)
 - [NAudio](https://github.com/naudio/NAudio)(MIT)
+- [NAudio.Vorbis](https://github.com/naudio/Vorbis)・[NVorbis](https://github.com/NVorbis/NVorbis)(MIT)
 - [System.Diagnostics.PerformanceCounter](https://github.com/dotnet/runtime)(MIT)
 - [System.Security.Cryptography.ProtectedData](https://github.com/dotnet/runtime)(MIT)
 - [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)

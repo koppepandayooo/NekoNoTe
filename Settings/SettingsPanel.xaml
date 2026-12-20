@@ -70,7 +70,7 @@
                                             <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <ComboBox x:Name="SoundCombo" DisplayMemberPath="Name" SelectionChanged="SoundCombo_SelectionChanged"/>
-                                        <Button x:Name="ChooseSoundButton" Grid.Column="2" Height="34" Padding="12,0" Click="ChooseSound_Click" ToolTip="好きな音のファイルを選びます(mp3・wav・m4a など。30 秒まで鳴らします)">
+                                        <Button x:Name="ChooseSoundButton" Grid.Column="2" Height="34" Padding="12,0" Click="ChooseSound_Click" ToolTip="好きな音のファイルを選びます(mp3・wav・ogg など。mp4 などの動画なら音だけを使います。最初の 30 秒まで)">
                                             <StackPanel Orientation="Horizontal">
                                                 <ui:SymbolIcon Symbol="FolderOpen24" FontSize="14"/>
                                                 <TextBlock Text="ファイル" Margin="6,0,0,0" VerticalAlignment="Center"/>
@@ -83,7 +83,7 @@
                                             <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <ComboBox x:Name="EewSoundCombo" DisplayMemberPath="Name" SelectionChanged="SoundCombo_SelectionChanged"/>
-                                        <Button x:Name="ChooseEewSoundButton" Grid.Column="2" Height="34" Padding="12,0" Click="ChooseSound_Click" ToolTip="好きな音のファイルを選びます(mp3・wav・m4a など。30 秒まで鳴らします)">
+                                        <Button x:Name="ChooseEewSoundButton" Grid.Column="2" Height="34" Padding="12,0" Click="ChooseSound_Click" ToolTip="好きな音のファイルを選びます(mp3・wav・ogg など。mp4 などの動画なら音だけを使います。最初の 30 秒まで)">
                                             <StackPanel Orientation="Horizontal">
                                                 <ui:SymbolIcon Symbol="FolderOpen24" FontSize="14"/>
                                                 <TextBlock Text="ファイル" Margin="6,0,0,0" VerticalAlignment="Center"/>

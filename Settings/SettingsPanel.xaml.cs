@@ -5,6 +5,7 @@ using NekoNoTe.Services;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using NekoNoTe.Converter;
 using NekoNoTe.Overlay;
 using NekoNoTe.Updates;
 
@@ -179,24 +180,36 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     {
         var items = Sounds.ToList();
         if (NotificationSoundPlayer.FilePath(key) is { } path)
-            items.Add(new OptionItem($"{(File.Exists(path) ? "ファイル" : "見つかりません")}: {Path.GetFileName(path)}", key));
+            items.Add(new OptionItem($"{(File.Exists(path) ? "ファイル" : "見つかりません")}: {SoundFileImporter.DisplayName(path)}", key));
         combo.ItemsSource = items;
         combo.SelectedItem = items.FirstOrDefault(o => o.Key == key) ?? items.First(o => o.Key == defaultKey);
     }
 
-    private void ChooseSound_Click(object sender, RoutedEventArgs e)
+    private async void ChooseSound_Click(object sender, RoutedEventArgs e)
     {
         var eew = ReferenceEquals(sender, ChooseEewSoundButton);
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = eew ? "緊急地震速報・津波の音を選択" : "通知音を選択",
-            Filter = "音声ファイル|*.wav;*.mp3;*.m4a;*.aac;*.wma;*.flac|すべてのファイル|*.*",
+            Filter = SoundFileImporter.DialogFilter,
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        var key = NotificationSoundPlayer.FileKey(dialog.FileName);
-        if (NotificationSoundPlayer.Length(key) <= TimeSpan.Zero)
+        // 動画から音を取り出すのは少しかかるので、終わるまでボタンを押せないようにする
+        ChooseSoundButton.IsEnabled = ChooseEewSoundButton.IsEnabled = false;
+        string? key;
+        try
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this)!, "このファイルは再生できません。mp3 や wav などの音声ファイルを選んでください。", "NekoNoTe");
+            key = await SoundFileImporter.ImportAsync(dialog.FileName,
+                (SoundCombo.SelectedItem as OptionItem)?.Key, (EewSoundCombo.SelectedItem as OptionItem)?.Key);
+        }
+        finally
+        {
+            ChooseSoundButton.IsEnabled = ChooseEewSoundButton.IsEnabled = true;
+        }
+        if (key is null)
+        {
+            var hint = FfmpegConverter.FindFfmpeg() is null ? "\nWindows だけでは読めない形式かもしれません。ファイル変換に使う ffmpeg を入れると、読める形式が増えます。" : "";
+            System.Windows.MessageBox.Show(Window.GetWindow(this)!, "このファイルから音を読み込めませんでした。音が入っているか確かめてください。" + hint, "NekoNoTe");
             return;
         }
         SetSound(eew ? EewSoundCombo : SoundCombo, key, eew ? "Quake" : "Chime");   // 選ぶと、鳴らして保存もする

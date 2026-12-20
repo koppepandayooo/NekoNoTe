@@ -29,7 +29,7 @@ public static class NotificationSoundPlayer
     private const string FilePrefix = "file:";
 
     /// <summary>自分で選んだファイルは、長い曲でも鳴り続けないようにここで止める</summary>
-    private static readonly TimeSpan MaxFileLength = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan MaxFileLength = TimeSpan.FromSeconds(30);
 
     /// <summary>今鳴らしている、自分で選んだファイル(同時に鳴らすのは 1 つだけ)</summary>
     private static MediaPlayer? _filePlayer;
